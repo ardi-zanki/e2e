@@ -11,7 +11,7 @@ export const setupPrompt = `Tambahkan workflow Codemagic yang menjalankan tes e2
 
 1. Baca kedua halaman dan \`codemagic.yaml\` pada contoh itu.
 2. Tambahkan workflow ke \`codemagic.yaml\`. Sesuaikan langkah build, jalur proyek, scheme, dan versi Node dengan proyek ini.
-3. Minta saya membuat grup variabel \`e2e\` dan menambahkan key model ke dalamnya, ditandai sebagai secure.
+3. Minta saya membuat grup variabel \`e2e\` dan menambahkan kunci model ke dalamnya, ditandai sebagai secure.
 4. Setelah saya memulai build, baca hasil setiap langkah dan perbaiki error sampai kedua workflow lolos.`;
 
 Setup ini menjalankan iOS di instance Mac dan Android di instance Linux, satu
@@ -37,7 +37,7 @@ sampai store:
 - Baca hasilnya di tab Tests pada build, dan simpan laporan JSON, log, dan
   halaman trace e2e sebagai artifact.
 - Putar ulang langkah agent dari rekaman yang di-commit. Build dengan rekaman
-  yang cocok tidak memerlukan key model dan tidak memanggil model.
+  yang cocok tidak memerlukan kunci model dan tidak memanggil model.
 - Jalankan langkah e2e yang sama di workflow rilis yang dipicu tag, sebelum
   build yang Anda kirim. Tes yang gagal menghentikan build sebelum apa pun
   ditandatangani atau diunggah.
@@ -235,9 +235,9 @@ membangun aplikasi Release untuk simulator iOS, jadi build iOS adalah Debug.
 Proyek React Native atau Expo membangun Release di kedua platform, seperti di
 [Job mobile](/ci#mobile-jobs).
 
-## Key model
+## Kunci model
 
-Buat grup variabel `e2e` pada aplikasi Codemagic, tambahkan key model ke
+Buat grup variabel `e2e` pada aplikasi Codemagic, tambahkan kunci model ke
 dalamnya dan tandai sebagai **secure**, lalu cantumkan grup itu di workflow
 seperti di atas.
 
