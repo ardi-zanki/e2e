@@ -815,7 +815,7 @@ await screen.getByText('Shipping address').tap({ count: 3 });
 `click` adalah alias `tap`. Opsinya adalah [`TapOptions`](#types):
 
 - `count`: berapa banyak ketukan berturut-turut, bilangan bulat aman yang
-  positif, bawaan 1. Di browser, klik tiba sebagai satu klik ganda, sehingga
+  positif, bawaan 1. Di browser, klik tiba sebagai satu rangkaian klik (multi-klik), sehingga
   klik tiga kali memilih satu paragraf. Di perangkat, ada `count` tekanan
   dengan irama `doubleTap`. `count: 2` adalah tindakan yang sama dengan
   [`doubleTap()`](#doubletap). Tiga atau lebih memerlukan engine yang

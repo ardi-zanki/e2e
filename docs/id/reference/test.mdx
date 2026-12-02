@@ -614,7 +614,7 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | [`beforeAll`](#beforeall) | Sekali per instance suite |
 | [`afterAll`](#afterall) | Setelah tes terakhir dalam cakupan |
 
-Urutan hook mengikuti pembersarangan cakupan, bukan posisi di file, jadi hook
+Urutan hook mengikuti hierarki cakupan, bukan posisi di file, jadi hook
 yang dideklarasikan setelah sebuah tes tetap berlaku untuknya.
 
 #### `beforeEach`

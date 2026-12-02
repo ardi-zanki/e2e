@@ -130,11 +130,29 @@ await app.back();
 
 ### `screenshot`
 
-Mengambil screenshot bukti yang disamarkan dan mengembalikan jalurnya.
+Mengambil screenshot bukti yang disamarkan dan mengembalikan jalurnya:
+viewport, seluruh halaman, atau sebagian dari keduanya.
 
 ```ts
 const shot = await app.screenshot('after-checkout');
+const page = await app.screenshot('receipt', { fullPage: true });
+const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
 ```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
+
+- `fullPage` mengambil seluruh halaman yang dapat di-scroll. Memerlukan engine
+  yang mendeklarasikan [`fullPageScreenshots`](/reference/engine#capabilities):
+  engine web dan Electron mendeklarasikannya, engine mobile dan desktop tidak.
+- `clip` menyimpan satu persegi panjang dalam piksel CSS, diukur dari sudut
+  kiri atas viewport, atau dari sudut kiri atas halaman bila memakai
+  `fullPage`. Bagian di luar screenshot dibuang. Clip pada viewport tidak
+  memerlukan flag: e2e memotongnya dari screenshot engine pada kerapatan
+  screenshot itu sendiri, di engine mana pun yang melakukan observe dan
+  menulis screenshot PNG.
 
 - File ini adalah artifact percobaan di bawah `screenshots/`. Jalur yang
   dikembalikan bersifat absolut. Laporan mencatat jalur relatif terhadap root
@@ -148,7 +166,8 @@ const shot = await app.screenshot('after-checkout');
 
 | Melempar | Kapan |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | Engine tidak mengambil screenshot. |
+| `INVALID_ARGUMENT` | Opsi yang tidak dikenal, `clip` yang bukan persegi panjang berukuran positif, atau `clip` yang tidak memiliki apa pun di dalam viewport atau halaman. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mengambil screenshot, `fullPage` pada engine yang tidak mendeklarasikan `fullPageScreenshots`, `clip` pada engine tanpa `observe` atau yang screenshot-nya bukan PNG, atau di Electron halaman penuh yang lebih dari 16384 piksel gambar pada satu sisi (potong dengan clip). |
 | `POLICY_DENIED` | Di iOS dan Android, field aman di layar tidak memiliki batas yang dapat disamarkan. |
 | `ENGINE_FAILURE` | Pengambilan gagal. |
 
@@ -219,9 +238,22 @@ export interface App {
   restart(): Promise<void>;
   clearState(): Promise<void>;
   back(): Promise<void>;
-  screenshot(label?: string): Promise<string>;
+  screenshot(label?: string, options?: AppScreenshotOptions): Promise<string>;
+  screenshot(options: AppScreenshotOptions): Promise<string>;
   startRecording(options?: RecordingOptions): Promise<void>;
   stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
+}
+
+export interface ScreenshotClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AppScreenshotOptions {
+  fullPage?: boolean;
+  clip?: ScreenshotClip;
 }
 
 export interface RecordingOptions {

@@ -359,9 +359,11 @@ tersimpannya: `name`, atau yang dinamai menurut tes.
 await expect(screen).toHaveScreenshot('home.png');
 await expect(screen.getByRole('navigation')).toHaveScreenshot();
 await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('timestamp')], maxDiffPixels: 50 });
+await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 ```
 
-Kedua bentuk menerima [Opsi screenshot](#screenshot-options).
+Kedua bentuk menerima [Opsi screenshot](#screenshot-options). `fullPage` dan
+`clip` hanya untuk `expect(screen)`: locator membandingkan kotak kecocokannya.
 
 | Properti | Nilai |
 | --- | --- |
@@ -376,7 +378,8 @@ Kedua bentuk menerima [Opsi screenshot](#screenshot-options).
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | Sebelum layar dibaca: nama dengan pemisah jalur, opsi yang tidak diterima matcher (`fullPage`, `animations`, `clip` milik Playwright), nilai di luar rentang, atau `expect` pada layar yang dicakup ke sebuah frame. Bandingkan locator di dalam frame sebagai gantinya |
+| `INVALID_ARGUMENT` | Sebelum layar dibaca: nama dengan pemisah jalur, opsi yang tidak diterima matcher (`animations`, `caret`, `scale` milik Playwright), `fullPage` atau `clip` pada locator, nilai di luar rentang, atau `expect` pada layar yang dicakup ke sebuah frame. Bandingkan locator di dalam frame sebagai gantinya. Setelah pembacaan pertama: `clip` yang tidak memiliki apa pun dari viewport di dalamnya |
+| `UNSUPPORTED_CAPABILITY` | `fullPage` pada engine yang tidak mendeklarasikan [`fullPageScreenshots`](/reference/engine#capabilities), sebelum layar dibaca |
 | `ASSERTION_FAILED` | Screenshot tersimpan yang belum ada, berbeda, atau berasal dari eksekusi yang sama, seperti pada tabel di atas |
 | `POLICY_DENIED` | Engine tidak dapat membuktikan setiap field aman di layar disamarkan |
 
@@ -390,6 +393,8 @@ Kedua bentuk menerima [Opsi screenshot](#screenshot-options).
 | `mask` | `readonly Locator[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
 | `timeout` | `number` | `config.assertionTimeout` |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
 
 - `threshold` adalah seberapa jauh warna satu piksel boleh bergeser dan tetap
   dihitung sama, dari 0 (persis) sampai 1.
@@ -401,6 +406,16 @@ Kedua bentuk menerima [Opsi screenshot](#screenshot-options).
 - `timeout` adalah anggaran assertion dalam milidetik.
 
 Tipenya adalah [`ScreenshotOptions`](#screenexpectation-and-screenshotoptions).
+
+- `fullPage` membandingkan seluruh halaman yang dapat di-scroll. Engine web dan
+  Electron mendeklarasikannya; engine mobile dan desktop tidak. Mask berada di
+  tempat locator-nya berada pada halaman, sejauh apa pun halaman di-scroll.
+- `clip` membandingkan satu persegi panjang dalam piksel CSS, diukur dari
+  sudut kiri atas viewport, atau dari sudut kiri atas halaman bila memakai
+  `fullPage`. Bagian di luar screenshot dibuang. `clip` yang tidak memiliki apa
+  pun dari viewport di dalamnya langsung menjadi `INVALID_ARGUMENT`; yang
+  melewati ujung halaman dicoba ulang sampai batas waktu, karena halaman
+  mungkin masih bertambah panjang.
 
 ### Matcher browser
 
@@ -1091,9 +1106,11 @@ export interface TextMatcherOptions {
 ```ts
 export interface ScreenExpectation {
   readonly not: ScreenExpectation;
-  toHaveScreenshot(name: string, options?: ScreenshotOptions): Promise<void>;
-  toHaveScreenshot(options?: ScreenshotOptions): Promise<void>;
+  toHaveScreenshot(name: string, options?: ScreenScreenshotOptions): Promise<void>;
+  toHaveScreenshot(options?: ScreenScreenshotOptions): Promise<void>;
 }
+
+export interface ScreenScreenshotOptions extends ScreenshotOptions, AppScreenshotOptions {}
 
 export interface ScreenshotOptions {
   threshold?: number;
