@@ -123,7 +123,7 @@ import path from 'node:path';
 test('opens on saved settings', async ({ electron, screen }) => {
   writeFileSync(path.join(electron.userDataDir, 'settings.json'), '{"theme":"dark"}');
   await electron.launch({
-    args: ['--skip-onboarding'],
+    launchArguments: ['--skip-onboarding'],
     env: { APP_DATA_PATH: electron.userDataDir },
   });
   await expect(screen.getByRole('heading', 'Projects')).toBeVisible();
@@ -199,6 +199,39 @@ const window = electron.activeWindow();
 const theme = await window.evaluate((key) => localStorage.getItem(key), 'theme');
 await window.reload();
 ```
+
+## Tunggu dan lakukan assertion pada jendela
+
+`expect(electron)` melakukan assertion pada jendela aktif dan mencoba ulang
+sampai batas waktu assertion, seperti [`expect(browser)`](/reference/expect)
+di web:
+
+```ts
+await expect(electron).toHaveURL(/\/settings$/);
+await expect(electron).toHaveTitle('Settings');
+await expect(electron).toHaveClass(screen.getByRole('row', 'Draft'), /selected/);
+await expect(electron).not.toHaveTitle('Sign in');
+```
+
+- `toHaveURL` dan `waitForURL` menerima URL absolut atau `RegExp`. Aplikasi
+  Electron tidak punya base URL, jadi string tanpa skema, seperti
+  `'settings.html'` atau `'**/settings'`, adalah `INVALID_ARGUMENT`. String
+  tidak pernah berupa glob: gunakan `RegExp` untuk sebuah pola.
+- `toHaveClass` menerima locator lebih dulu. String adalah seluruh daftar
+  class. Elemen tanpa atribut `class` tidak cocok dengan string apa pun,
+  termasuk `''`.
+- Setiap matcher menerima `{ timeout }`, dan `toHaveURL` juga `{ ignoreCase }`.
+
+`electron.waitForURL()` menjalankan penantian yang sama sebagai langkah
+tersendiri:
+
+```ts
+await electron.waitForURL(/\/workspace\/[^/]+\/debug$/);
+```
+
+Untuk kondisi halaman lainnya, seperti style hasil komputasi, lakukan polling
+pada [`window.evaluate()`](#run-code-in-a-window) dengan
+[`expect.poll`](/reference/expect#polling-a-value).
 
 ## Keyboard dan mouse
 
