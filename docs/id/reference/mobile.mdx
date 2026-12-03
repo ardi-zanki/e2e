@@ -96,7 +96,7 @@ langsung dari `process.env` tidak memerlukan conditional spread.
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_CONFIG` | Daftar `device` kosong, nama `device` kosong, atau entri daftar yang kosong atau bukan string. |
+| `INVALID_CONFIG` | Daftar `device` kosong, nama `device` kosong atau hanya berisi spasi putih, atau entri daftar kosong, hanya berisi spasi putih, atau bukan string. |
 | `INVALID_CONFIG` | Nilai `device` yang bukan string, daftar, maupun provider yang valid: provider tanpa `name` yang tidak kosong, tanpa `acquire()` atau `release()`, atau dengan `record` yang bukan fungsi. |
 | `INVALID_CONFIG` | `platform` tidak ada atau bukan `'ios'` atau `'android'`; pencocokan peka huruf besar-kecil. |
 | `INVALID_CONFIG` | Nilai `snapshot` yang diberikan bukan `'full'` atau `'interactive'`, atau nilai `videoTouches` yang diberikan bukan boolean. |
@@ -664,7 +664,7 @@ await device.fold('half-open');
   `closed` menyalakan layar luar; `half-open` dan `open` menyalakan layar
   dalam.
 - Di iPhone Duo, fungsi ini selesai biasanya 10 sampai 16 detik kemudian, dan
-  `half-open` adalah buku 130°.
+  `half-open` adalah bukaan seperti buku pada sudut 130°.
 - Di emulator Android yang dapat dilipat, fungsi ini selesai dalam beberapa
   detik, dan `half-open` adalah sudut milik profilnya sendiri (90° pada
   Pixel lipat). Lipatan ke layar cover menutup layar kunci yang dimunculkan.
@@ -739,7 +739,7 @@ await device.openApp(app);
 | Melempar | Kapan |
 | --- | --- |
 | `INVALID_STATE` | Tidak ada jalur yang diberikan dan target tidak punya `app.appPath`; atau `reinstall: true` tanpa `app` yang diberikan dan tanpa aplikasi yang disematkan (tidak ada `app.bundleId`, build belum terpasang). |
-| `INVALID_ARGUMENT` | Jalur eksplisit kosong, atau build sisi runner yang diperlukan tidak ada. Jalur relatif diselesaikan terhadap root proyek. Gagal sebelum perintah perangkat apa pun. |
+| `INVALID_ARGUMENT` | Jalur eksplisit kosong atau hanya berisi spasi putih, atau build sisi runner yang diperlukan tidak ada. Jalur relatif diselesaikan terhadap root proyek. Gagal sebelum perintah perangkat apa pun. |
 | `ENGINE_FAILURE` | agent-device tidak melaporkan id dan tidak ada `app` yang diberikan. Lihat [Pemecahan masalah](/mobile#troubleshooting). |
 
 #### `uninstallApp`

@@ -102,7 +102,7 @@ electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
   direktori `dist` paket itu. Override yang menunjuk instalasi terpisah
   dimulai seketika. Direktori override tanpa binari gagal dengan
   `INVALID_CONFIG` alih-alih mengunduh, kecuali itu adalah `dist` paket dan
-  instalasi di sana belum selesai. Aplikasi yang dikemas berfungsi sampai
+  instalasi di sana belum selesai. Aplikasi yang dikemas berfungsi sejak
   Electron 22.
 - [Uji aplikasi yang dikemas](/electron#test-a-packaged-app) memuat resepnya.
 
@@ -232,7 +232,7 @@ atau `--remote-debugging-pipe`: engine yang memilikinya.
 
 #### Environment
 
-Aplikasi tidak mewarisi environment runner, sehingga key model dan token CI
+Aplikasi tidak mewarisi environment runner, sehingga kunci model dan token CI
 tidak ikut masuk. Aplikasi dijalankan dengan variabel ini dari environment
 eksekusi, lalu [`env`](#env) milik engine, lalu
 [`launch({ env })`](#launch) milik tes:

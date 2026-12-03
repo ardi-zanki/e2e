@@ -191,7 +191,7 @@ export default {
 #### Environment
 
 Aplikasi yang diluncurkan hanya mendapat environment minimal, sehingga secret,
-key model, dan token CI Anda tidak pernah bocor ke dalamnya: `HOME`, `USER`,
+kunci model, dan token CI Anda tidak pernah bocor ke dalamnya: `HOME`, `USER`,
 `LOGNAME`, `SHELL`, `PATH`, `TMPDIR`, `LANG`, `LC_*`, dan
 `__CF_USER_TEXT_ENCODING` dari environment eksekusi, ditambah
 `E2E_DESKTOP_LAUNCH`, yang diatur engine.
@@ -291,6 +291,10 @@ const windows = await desktop.windows();
 - Fungsi ini mencantumkan jendela dari salinan aplikasi yang diluncurkan
   engine, dan tidak ada selama aplikasi itu tidak berjalan.
 - Jendela yang sama adalah objek yang sama selama masih terbuka.
+- Saat sebuah jendela direkam atau dibagikan, macOS 27 menampilkan tombol
+  "Window sharing" dan jendela kecil tersendiri di bilah judulnya. Keduanya
+  tidak dibaca: tombol itu bagian dari antarmuka jendela, dan jendela kecil
+  tersebut tidak masuk daftar.
 - [Jendela](#windows-and-the-active-window) mencantumkan apa yang dapat
   dilakukan sebuah jendela.
 
@@ -499,7 +503,8 @@ kunci aplikasi. Tanpa `physicalInput`, jendela yang dijadikan aktif dengan
 `selectOption` mencocokkan berdasarkan label opsi, bukan indeks.
 
 - Label baris tabel adalah seluruh teks yang ditampilkannya, sel demi sel,
-  seperti accessible name-nya. Label yang ditampilkan dua baris ditolak.
+  seperti accessible name-nya. Jika dua baris memiliki label yang sama,
+  pilihan ditolak.
 - Pada tombol pop-up, fungsi ini memeriksa bahwa tombol menampilkan opsi yang
   dipilih.
 - Pada tab view, opsinya hanyalah tab-nya, bukan kontrol atau teks pada
@@ -549,6 +554,7 @@ Role memakai nama yang sama seperti di web: `textbox`, `checkbox`, `combobox`,
 | --- | --- |
 | Teks statis | `text`, yang bukan role `getByRole`: temukan dengan `getByText` |
 | Field teks | `textbox` |
+| Field pencarian toolbar yang tidak cukup ruang untuk ditampilkan | `button`, dinamai macOS (`Search` dalam bahasa Inggris): ketuk untuk membuka `textbox` |
 | Tombol radio | `radio` |
 | Kontrol disclosure, tombol menu | `button` |
 | Sheet, popover | `dialog` |
