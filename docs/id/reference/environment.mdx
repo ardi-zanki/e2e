@@ -16,7 +16,7 @@ export E2E_CACHE_DIR=~/.cache/e2e
 export E2E_TELEMETRY_DISABLED=1
 ```
 
-## Reference
+## Referensi
 
 ### Model
 
@@ -59,7 +59,7 @@ Kunci API akun layanan OpenCode Console atau kunci API langganan OpenCode Go.
 pengganti login `opencode-console` yang tersimpan. OpenCode membaca variabel
 yang sama.
 
-### Kredensial dan rahasia
+### Kredensial dan secret
 
 | Variabel | Contoh | Dibaca sebagai | Dampak |
 | --- | --- | --- | --- |
@@ -70,14 +70,14 @@ yang sama.
 - `<NAME>` adalah nama yang diubah menjadi huruf besar, dengan setiap karakter
   di luar `A-Z0-9` diganti `_`. Contohnya, `power-user` menjadi
   `E2E_USER_POWER_USER_USERNAME`.
-- Dua kredensial atau dua rahasia dengan nama yang dipetakan ke `<NAME>` yang
+- Dua kredensial atau dua secret dengan nama yang dipetakan ke `<NAME>` yang
   sama akan menghasilkan `INVALID_CONFIG` saat konfigurasi dimuat, baik
   variabelnya disetel maupun tidak. Contohnya, `api-key` dan `api_key` sama-sama
   membaca `E2E_SECRET_API_KEY`.
-- Kredensial dan rahasia boleh menggunakan nama yang sama karena prefiksnya
+- Kredensial dan secret boleh menggunakan nama yang sama karena prefiksnya
   berbeda.
 - Variabel untuk nama yang tidak ada di konfigurasi akan diabaikan.
-- Kata sandi atau rahasia kosong menghasilkan `INVALID_CONFIG`. Hal yang sama
+- Kata sandi atau secret kosong menghasilkan `INVALID_CONFIG`. Hal yang sama
   berlaku untuk nilai yang panjangnya kurang dari 6 karakter (titik kode).
   Nama pengguna boleh kosong.
 
@@ -121,7 +121,7 @@ Menggantikan [`cache.dir`](/reference/config#cache) untuk `e2e run` dan
 | `FORCE_COLOR` | `FORCE_COLOR=1` | set | Keluaran CLI tetap berwarna meski dialihkan |
 | `TERM` | `TERM=dumb` | value | `dumb` menampilkan logo `e2e init` dalam keadaan diam tanpa animasi, seperti di CI |
 | `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | Commit dan branch yang dicatat laporan pada `run.vcs` jika `git` tidak dapat membaca root proyek. `GITHUB_HEAD_REF` lebih diutamakan daripada `GITHUB_REF_NAME` |
-| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Keluaran debug Node sendiri. Jika `child_process` diaktifkan, Node mencetak lingkungan setiap proses yang dijalankan, sedangkan `net` mencetak header permintaan `node:http`, termasuk kunci API. Pada keluaran yang ditulis e2e, hanya rahasia dan [kunci provider](/reference/security#provider-keys) yang disamarkan; program yang memanggil `openHost` tetap menggunakan stderr-nya sendiri. `e2e run`, `e2e mcp`, dan `openHost` mengeluarkan satu peringatan ke stderr lalu melanjutkan. Agent yang dijalankan `acp()` tidak pernah menerima variabel ini |
+| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Keluaran debug Node sendiri. Jika `child_process` diaktifkan, Node mencetak lingkungan setiap proses yang dijalankan, sedangkan `net` mencetak header permintaan `node:http`, termasuk kunci API. Pada keluaran yang ditulis e2e, hanya secret dan [kunci provider](/reference/security#provider-keys) yang disamarkan; program yang memanggil `openHost` tetap menggunakan stderr-nya sendiri. `e2e run`, `e2e mcp`, dan `openHost` mengeluarkan satu peringatan ke stderr lalu melanjutkan. Agent yang dijalankan `acp()` tidak pernah menerima variabel ini |
 
 `--debug` dan `--ai-trace` adalah flag, bukan variabel; lihat
 [CLI](/reference/cli#e2e-run).

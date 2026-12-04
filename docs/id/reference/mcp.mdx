@@ -21,7 +21,7 @@ diminta kepada agent, lihat [Biarkan agent menggunakan app](/coding-agents#let-t
 
 Katalog tool app dimuat ulang dari konfigurasi setiap kali sesi dibuka.
 
-## Reference
+## Referensi
 
 ### Opsi
 
@@ -80,10 +80,10 @@ e2e mcp --max-sessions 8 # default: 4
 
 | Tool | Deskripsi |
 | --- | --- |
-| [`open_session`](#open_session) | Opens a session |
-| [`tools`](#tools-2) | Lists the catalog or one tool |
-| [`call`](#call) | Runs one catalog tool |
-| [`close_session`](#close_session) | Ends the session and its engine |
+| [`open_session`](#open_session) | Membuka sesi |
+| [`tools`](#tools-2) | Menampilkan katalog tool atau satu tool |
+| [`call`](#call) | Menjalankan satu tool dari katalog |
+| [`close_session`](#close_session) | Mengakhiri sesi beserta engine-nya |
 
 `session` boleh tidak dicantumkan jika tepat satu sesi sedang terbuka. Lihat
 [Beberapa sesi](#several-sessions).
@@ -163,12 +163,12 @@ call {tool: "tap", args: {target: "n42"}, session: "<id>"}
   argumen menghasilkan `INVALID_ARGUMENT`, dan tool tidak dijalankan. `back`
   dan `dismiss_keyboard` tidak menerima argumen; argumen apa pun yang
   diberikan akan diabaikan dan aksi tetap berjalan.
-- Aksi yang gagal menghasilkan galat tetapi tetap membawa layar yang diamati
+- Aksi yang gagal menghasilkan error tetapi tetap membawa layar yang diamati
   ulang. Pesan diawali nama tool, target, dan kode, misalnya:
   `navigate file:///etc/passwd failed: POLICY_DENIED: forbidden URL scheme: file:`.
 - Tool proyek mengikuti renderer `toModelOutput` milik AI SDK, termasuk saat
   `execute` mengembalikan string. Output `error-text` dan `error-json` yang
-  dirender menjadi hasil galat MCP (`isError: true`).
+  dirender menjadi hasil error MCP (`isError: true`).
 
 #### `close_session`
 
@@ -231,7 +231,7 @@ atau alasan mengapa tidak ada, serta perubahan pada layar.
 | Input | Fungsi |
 | --- | --- |
 | ID node | Dari observasi terbaru. ID yang hanya tercantum pada observasi sebelumnya akan dicari lagi di observasi terbaru jika tepat satu node di sana memiliki nama yang sama; jika tidak, aksi gagal dengan `LOCATOR_NOT_FOUND`. |
-| Nilai, tombol, status `checked`, arah, target drop, `files` relatif terhadap proyek atau berawalan `sample:`, URL, `width` dan `height`, atau nama rahasia | Sesuai kebutuhan jenis aksi. |
+| Nilai, tombol, status `checked`, arah, target drop, `files` relatif terhadap proyek atau berawalan `sample:`, URL, `width` dan `height`, atau nama secret | Sesuai kebutuhan jenis aksi. |
 | `modifiers` (opsional) | Untuk `tap`, `double_tap`, dan `right_click` jika engine mendeklarasikan `tapModifiers`: daftar `Shift`, `Control`, `Alt`, `Meta`, `ControlOrMeta` yang ditahan saat klik. |
 
 - Jenis aksi yang tidak dideklarasikan engine tidak tercantum di katalog.
@@ -239,9 +239,9 @@ atau alasan mengapa tidak ada, serta perubahan pada layar.
   direktori tersembunyi dengan `POLICY_DENIED`. File `sample:` tidak memiliki
   baris tes; simpan file di proyek untuk mendapatkan barisnya.
 - `type_secret` tercantum jika konfigurasi mendeklarasikan `credentials` atau
-  `secrets` dan engine mendeklarasikan aksi `fill`. Teks asli rahasia tidak
+  `secrets` dan engine mendeklarasikan aksi `fill`. Teks asli secret tidak
   pernah diteruskan ke agent; lihat
-  [screenshot setelah pengisian rahasia](/reference/security#screenshots-after-a-secret-fill).
+  [screenshot setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill).
 
 #### `dismiss_keyboard`
 
@@ -266,13 +266,13 @@ A test using this locator would fail with LOCATOR_NOT_FOUND. ...
 Use: screen.getByRole("button", "Sign in")
 ```
 
-- Tidak ada kecocokan atau ada beberapa kecocokan akan menampilkan galat yang
+- Tidak ada kecocokan atau ada beberapa kecocokan akan menampilkan error yang
   akan diterima tes.
 - `name` hanya mencocokkan nama yang dapat diakses. `observe` menampilkan
   `status`, `alert`, atau `listitem` berdasarkan teksnya. Jika nama untuk
   salah satu node tersebut tidak cocok, tool juga menyarankan
   `getByRole(role).filter({ hasText })` dan `getByText`.
-- Informasi node yang ditampilkan disamarkan seperti pada `observe`: rahasia
+- Informasi node yang ditampilkan disamarkan seperti pada `observe`: secret
   yang sudah diisi akan terlihat sebagai `<secret:name>`.
 
 #### `run_code`
@@ -311,13 +311,13 @@ Test lines: 2, 1 failed.
   handler di tes.
 - Gunakan `return` untuk mengembalikan nilai JSON. Baris `console.log` juga
   dikembalikan.
-- Baris yang gagal melempar galat yang akan diterima tes, beserta `code`-nya.
-  Jika tidak ditangkap, galat menghentikan kode dan hasilnya menjadi hasil
-  galat. App tetap berada pada keadaan setelah baris yang berhasil.
+- Baris yang gagal melempar error yang akan diterima tes, beserta `code`-nya.
+  Jika tidak ditangkap, error menghentikan kode dan hasilnya menjadi hasil
+  error. App tetap berada pada keadaan setelah baris yang berhasil.
 - Gunakan `await` pada setiap baris. Baris tanpa `await` tidak berjalan
   berurutan, sehingga pembacaan dapat selesai sebelum aksi tap sebelumnya.
-  Kegagalan yang tidak ditunggu, promise yang dibiarkan ditolak, atau galat
-  dari callback `setTimeout` menggagalkan pemanggilan. Galat yang ditinggalkan
+  Kegagalan yang tidak ditunggu, promise yang dibiarkan ditolak, atau error
+  dari callback `setTimeout` menggagalkan pemanggilan. Error yang ditinggalkan
   handler setelah pemanggilannya berakhir menjadi peringatan di log server.
 - Kode yang masih berjalan setelah pemanggilan mengembalikan hasil, seperti
   fungsi async yang dimulai kode tetapi tidak ditunggu, akan terus bertindak
@@ -347,23 +347,23 @@ Test lines: 2, 1 failed.
 - Seluruh pemanggilan dapat berjalan hingga 5 menit, termasuk baris yang
   masih berjalan. Kode yang tidak pernah melepas kendali, seperti
   `while (true) {}`, akan memblokir server.
-- Hasil menampilkan `<secret:name>` sebagai pengganti nilai rahasia yang
+- Hasil menampilkan `<secret:name>` sebagai pengganti nilai secret yang
   dikonfigurasi.
 
 Kode ini tidak dibatasi. Kode memiliki hak yang sama dengan file tes:
 dapat mengimpor modul, membaca file, dan membaca nilai yang ditampilkan app,
-termasuk rahasia. `run_code` aktif secara default: semua server `e2e mcp`
+termasuk secret. `run_code` aktif secara default: semua server `e2e mcp`
 menyediakannya, tidak ada opsi untuk menonaktifkannya, dan klien yang
 menyetujui `call` juga menyetujui `run_code`. Lihat [Keamanan](/reference/security).
 
-| Galat | Kondisi |
+| Error | Kondisi |
 | --- | --- |
 | `INVALID_ARGUMENT` | Kode tidak dapat diurai. Pesan menunjukkan barisnya dan tidak ada kode yang dijalankan. |
 | `ASSERTION_FAILED` | `expect` tidak terpenuhi. |
 | `POLICY_DENIED` | Pembacaan field aman, seperti input kata sandi. |
 
-Galat yang bukan berasal dari runner, seperti `TypeError`, dikembalikan
-beserta namanya dan baris tempat galat dilempar.
+Error yang bukan berasal dari runner, seperti `TypeError`, dikembalikan
+beserta namanya dan baris tempat error dilempar.
 
 #### `test_lines`
 
@@ -436,7 +436,7 @@ Viewport yang disamarkan dalam bentuk gambar.
 ```
 
 - Setelah itu, hasil setiap aksi menyertakan screenshot terbaru.
-- Screenshot hanya menyamarkan field aman, termasuk setelah pengisian rahasia.
+- Screenshot hanya menyamarkan field aman, termasuk setelah pengisian secret.
 - File tersebut adalah tangkapan kedua dengan resolusi penuh dan disamarkan
   seperti screenshot dari `app.screenshot`. Gambar yang dilampirkan mungkin
   diperkecil.
@@ -460,7 +460,7 @@ Sebelum `screenshot` pertama pada sesi, setiap tool titik tidak melakukan
 apa pun dan mengembalikan baris yang meminta Anda mengambil screenshot.
 </Note>
 
-#### Recording
+#### Perekaman
 
 `start_recording` dan `stop_recording` merekam video app. Keduanya
 dicantumkan jika engine mendukung perekaman video.
@@ -494,7 +494,7 @@ call {tool: "stop_recording"}
 
 <Warning>
 Rekaman tidak disamarkan: rekaman adalah file untuk ditonton pengguna dan
-tidak ada tool yang mengembalikan piksel videonya. Rahasia yang diketik ke
+tidak ada tool yang mengembalikan piksel videonya. Secret yang diketik ke
 input biasa saat perekaman berlangsung dapat dibaca di video.
 </Warning>
 
@@ -505,10 +505,10 @@ sendiri dan dibatasi pada platform target. Proyek mobile yang memberikan
 `mobileTools(...)` juga mendapatkan `open_app`, `swipe`, dan `alert`. Proyek
 yang memberikan `foldTools(...)` mendapatkan `fold` untuk perangkat lipat.
 
-| Galat | Kondisi |
+| Error | Kondisi |
 | --- | --- |
 | `INVALID_CONFIG` | Nama tool proyek sama dengan tool bawaan saat konfigurasi dimuat. |
-| `UNKNOWN_TOOL` | Nama tidak tercantum di katalog. Pesan galat mencantumkan nama-nama yang tersedia. |
+| `UNKNOWN_TOOL` | Nama tidak tercantum di katalog. Pesan error mencantumkan nama-nama yang tersedia. |
 
 ## Pengaturan
 
@@ -577,10 +577,11 @@ menuliskan perintah package manager Anda: `npx e2e mcp`, `pnpm exec e2e mcp`,
   </Tab>
 </Tabs>
 
-- **Plugin.** [Plugin e2e](/coding-agents#install-the-skill) untuk Codex dan
-  Cursor menyertakan server dengan perintah `npx -y e2e@<version> mcp`, yang
-  menjalankan rilis e2e milik plugin meskipun proyek memasang versi lain.
-  Di Claude Code atau tanpa plugin, daftarkan server di proyek.
+- **Plugin.** [Plugin e2e](/coding-agents#install-the-skill) menyertakan
+  server dengan perintah `npx -y e2e@<version> mcp`, yang menjalankan rilis
+  e2e milik plugin meskipun proyek memasang versi lain. Tanpa plugin,
+  daftarkan server di proyek. Jika menggunakan keduanya, agent akan melihat
+  setiap tool dua kali, jadi hapus salah satunya.
 - **`Connection closed`.** Jika klien melaporkan pesan ini dan perintah gagal
   di terminal dengan `EBADDEVENGINES`, `devEngines` proyek menetapkan package
   manager lain. Daftarkan perintah package manager tersebut, misalnya
@@ -606,7 +607,7 @@ ulang.
 
 Di direktori tanpa file konfigurasi, `open_session` memerlukan `engine`.
 Sesi memiliki satu target pada engine tersebut. Semua pengaturan lain
-menggunakan nilai default, sehingga sesi tidak memiliki kredensial, rahasia,
+menggunakan nilai default, sehingga sesi tidak memiliki kredensial, secret,
 atau tool proyek.
 
 ```txt
@@ -649,7 +650,7 @@ objek:
   membaca kunci API dari environment server.
 - **Pencarian paket.** Server mencari setiap paket di proyek, lalu di sebelah
   instalasi `e2e` yang berjalan, kemudian di `~/.e2e/engines`. Jika tidak
-  ditemukan di semua lokasi tersebut, pesan galat mencantumkan perintah untuk
+  ditemukan di semua lokasi tersebut, pesan error mencantumkan perintah untuk
   memasangnya bagi semua proyek: `npm install --prefix ~/.e2e/engines @e2e-dev/web`.
 - **`app`** menerima semua kunci yang diterima [`app`](/reference/config#the-app-under-test)
   suatu target, seperti [`launchArguments`](/reference/config#launcharguments),
@@ -668,7 +669,7 @@ objek:
   Sesi dengan konfigurasi tidak dapat dibuka bersamaan dengannya dan gagal
   dengan `CONFIG_IN_USE`.
 
-| Galat | Kondisi |
+| Error | Kondisi |
 | --- | --- |
 | `CONFIG_NOT_FOUND` | `open_session` tanpa `engine` di direktori yang tidak memiliki konfigurasi. |
 | `ENGINE_NOT_INSTALLED` | Paket yang disebut `engine` tidak ada di tiga lokasi pencarian. |
@@ -681,14 +682,14 @@ objek:
   membawa protokol.
 - Keluaran kode Anda melalui `console`, `process.stdout`, atau
   `process.stderr` (kode tingkat teratas konfigurasi, tool proyek, atau tes
-  yang dijalankan sesi) dikirim ke stderr dengan nilai rahasia disamarkan.
+  yang dijalankan sesi) dikirim ke stderr dengan nilai secret disamarkan.
 - Keluaran saat konfigurasi dimuat ditampilkan setelah pemuatan selesai. Jika
-  pemuatan gagal, keluaran tersebut ditahan karena rahasia konfigurasi belum
+  pemuatan gagal, keluaran tersebut ditahan karena secret konfigurasi belum
   diketahui.
 - Promise yang dibiarkan ditolak oleh tes sesi akan menggagalkan tes itu,
   seperti dalam run. Promise yang ditolak setelah badan tes berakhir akan
   muncul sebagai baris `UNHANDLED_REJECTION` pada hasil `close_session` dan
-  sebagai peringatan di stderr setelah sesi ditutup. Galat lain yang tidak
+  sebagai peringatan di stderr setelah sesi ditutup. Error lain yang tidak
   ditangani, termasuk penolakan sebelum sesi menjalankan tes apa pun, dicatat
   setelah disamarkan dan akan mematikan server.
 
@@ -718,11 +719,11 @@ sesi ditutup, perintah app yang dimulai sesi dihentikan, dan server keluar.
 Sesi menerapkan aturan yang sama dengan tes:
 
 - ID node dicocokkan dengan observasi terbaru, seperti dijelaskan di bagian
-  [Aksi](#actions). Pengisian rahasia memeriksa node yang ditemukan, seperti
+  [Aksi](#actions). Pengisian secret memeriksa node yang ditemukan, seperti
   pengisian lainnya.
-- Aksi langsung hanya mengisi rahasia melalui `type_secret`.
+- Aksi langsung hanya mengisi secret melalui `type_secret`.
   [`run_code`](#run_code) dapat mengisinya seperti yang dilakukan tes.
-- Setelah konfigurasi dimuat, nilai rahasianya disamarkan dari semua teks
+- Setelah konfigurasi dimuat, nilai secret disamarkan dari semua teks
   yang dikembalikan tool, termasuk pesan kegagalan dan pembersihan, serta
   baris log server itu sendiri.
 - Tidak ada aktivitas sesi yang dicatat sebagai hasil tes. Hanya tes yang
@@ -746,7 +747,7 @@ open_session {attach: "k3f9"}
 Berikan hanya `attach`. Sesi yang dilampirkan memiliki tool yang sama dengan
 sesi biasa pada target tersebut. Gunakan `start_recording` dan
 `stop_recording` untuk menyimpan video di `<output>/videos/<session>/`. Jika
-run sudah merekam percobaan tersebut, `start_recording` mengembalikan galat
+run sudah merekam percobaan tersebut, `start_recording` mengembalikan error
 beserta direktori video run.
 
 Gunakan `close_session` untuk melepaskan sesi dan membiarkan tes tetap
@@ -754,7 +755,8 @@ ditahan. Respons mencantumkan path rekaman yang disimpan saat sesi dilepas.
 
 Tekan Enter atau jalankan `npx e2e run --step next` untuk melanjutkan tes dan
 langsung mengakhiri sesi yang dilampirkan. Rekaman yang masih berjalan akan
-disimpan di latar belakang. Runner mencatat path yang disimpan atau galatnya.
+disimpan di latar belakang. Runner mencatat path hasil penyimpanan atau error
+yang terjadi.
 Server MCP mencatat hasil yang sama jika masih terhubung.
 
 [`run_code`](#run_code) menggunakan fixture engine pada app milik tes yang
@@ -825,7 +827,7 @@ On screen, closest to what the locator asked for:
   yang dibatalkan saat tesnya menunggu giliran tidak menjalankan kode tes apa
   pun.
 
-| Galat | Kondisi |
+| Error | Kondisi |
 | --- | --- |
 | `NO_TESTS` | `test` tidak memilih tes yang dapat dijalankan. Pesan menyebutkan penyebabnya, seperti pada `e2e run`. |
 | `TEST_AMBIGUOUS` | `test` memilih beberapa tes. Pesan mencantumkannya sebagai `file:line`. |
@@ -858,14 +860,14 @@ seperti subagent coding agent, berbagi satu server dengan cara ini: masing-
 masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
 `close_session`.
 
-| Galat | Kondisi |
+| Error | Kondisi |
 | --- | --- |
 | `SESSION_REQUIRED` | Pemanggilan tanpa `session` saat beberapa sesi terbuka. Pesan mencantumkan sesi yang sedang terbuka. |
 | `NO_SESSION` | ID `session` yang tidak terbuka. Untuk sesi yang sedang ditutup atau telah berakhir, pesan menjelaskan alasannya. |
 | `SESSION_OPEN` | `open_session` melampaui batas atau dipanggil saat server dimatikan. |
 | `CONFIG_IN_USE` | `open_session` menggunakan konfigurasi lain saat sesi terbuka, atau menggunakan konfigurasi bersamaan dengan sesi yang dibuka melalui `engine`. |
 | `ENGINE_IN_USE` | Sesi kedua menggunakan engine yang dibuat di dalam paket. |
-| `CANCELLED` | `open_session` dibatalkan atau diputus oleh klien, atau server dimatikan saat sesi berjalan; galat dikembalikan setelah proses yang dimulai berhenti. |
+| `CANCELLED` | `open_session` dibatalkan atau diputus oleh klien, atau server dimatikan saat sesi berjalan; error dikembalikan setelah proses yang dimulai berhenti. |
 
 - Sesi menggunakan slot sejak `open_session` hingga percobaannya ditutup,
   jadi sesi yang masih mulai atau sedang ditutup tetap dihitung dalam batas.
@@ -895,9 +897,9 @@ masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
 | Kode | Kondisi |
 | --- | --- |
 | `0` | Klien terputus, dengan atau tanpa sesi terbuka, atau server dihentikan oleh sinyal. |
-| `1` | Galat yang tidak ditangani mematikan server. |
+| `1` | Error yang tidak ditangani mematikan server. |
 | `2` | Baris perintah tidak valid. |
-| [Kode kategori](/reference/cli#exit-codes) galat | Kegagalan saat mulai. |
+| [Kode kategori](/reference/cli#exit-codes) error | Kegagalan saat mulai. |
 
-Kegagalan konfigurasi dan engine dikembalikan sebagai galat tool dengan kode
+Kegagalan konfigurasi dan engine dikembalikan sebagai error tool dengan kode
 yang sama seperti yang dicetak CLI.

@@ -1,6 +1,6 @@
 ---
 title: Aturan keamanan
-description: "Referensi semua aturan keamanan yang diterapkan runner e2e pada input model, pemanggilan tool, rahasia, penyamaran, sesi, cache pemutaran ulang, artefak, dan koneksi jaringan."
+description: "Referensi semua aturan keamanan yang diterapkan runner e2e pada input model, pemanggilan tool, secret, penyamaran, sesi, cache pemutaran ulang, artefak, dan koneksi jaringan."
 "og:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 "twitter:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 ---
@@ -8,7 +8,7 @@ description: "Referensi semua aturan keamanan yang diterapkan runner e2e pada in
 Panduan [Keamanan](/security) menjelaskan batas kepercayaan. Halaman ini
 merinci aturan yang diterapkan oleh kode.
 
-## Reference
+## Referensi
 
 | Bagian | Cakupan |
 | --- | --- |
@@ -18,9 +18,9 @@ merinci aturan yang diterapkan oleh kode.
 | [Navigasi](#navigation) | Skema URL untuk setiap titik masuk |
 | [Kredensial permintaan](#request-credentials) | `headers`, `basicAuth` |
 | [Pemeriksaan situs](#site-check) | Frame anak |
-| [Pengisian rahasia](#secret-fills) | `type_secret`, `fill(secret)` |
-| [Screenshot setelah rahasia diisi](#screenshots-after-a-secret-fill) | Cakupan penyamaran |
-| [Rahasia di opsi engine](#secrets-in-engine-options) | `basicAuth` dan opsi engine lainnya |
+| [Pengisian secret](#secret-fills) | `type_secret`, `fill(secret)` |
+| [Screenshot setelah secret diisi](#screenshots-after-a-secret-fill) | Cakupan penyamaran |
+| [Secret di opsi engine](#secrets-in-engine-options) | `basicAuth` dan opsi engine lainnya |
 | [Penyamaran](#redaction) | Input model, laporan, unduhan, keluaran |
 | [Batas penyamaran](#where-redaction-stops) | Nilai yang diubah, video, `command.log` |
 | [Unduhan](#downloads) | File yang disajikan aplikasi |
@@ -62,11 +62,11 @@ agent](/agent-steps) menjelaskan langkah secara lengkap.
   shell, atau konfigurasi. Satu-satunya pengecualian adalah server MCP dengan
   [`run_code`](/reference/mcp#run_code): tool ini menjalankan JavaScript
   coding agent di proses Node server tanpa pembatasan, dengan kewenangan setara
-  file tes. Nilai rahasia terkonfigurasi yang sama persis akan disamarkan dari
+  file tes. Nilai secret terkonfigurasi yang sama persis akan disamarkan dari
   hasil `run_code`. Ini bukan batas keamanan: kode tersebut dapat membaca
-  semua rahasia dan kredensial terkonfigurasi dari file konfigurasi,
+  semua secret dan kredensial terkonfigurasi dari file konfigurasi,
   lingkungan, atau aplikasi, lalu mengembalikannya dalam bentuk yang sudah
-  diubah. Jangan hubungkan agent yang tidak Anda percayai ke file dan rahasia
+  diubah. Jangan hubungkan agent yang tidak Anda percayai ke file dan secret
   proyek. Klien yang membatasi shell agent mungkin tetap menjalankan server ini
   di luar batasan tersebut. `run_code` aktif secara bawaan dan tidak dapat
   dinonaktifkan dengan flag: klien yang mengizinkan tool `call` milik server
@@ -89,11 +89,11 @@ Pemanggilan berikut gagal dengan `POLICY_DENIED`.
 | Pada target dengan `app.url` berupa file: navigasi ke file di luar direktori file tersebut, atau ke direktori | Agent dapat membuka file apa pun yang dapat Anda baca lalu mengirimkannya ke alamat http(s). |
 | Pada target seperti itu: observasi langkah agent setelah halaman beralih ke file di luar direktori tersebut, atau ke direktori | Layar tidak diberikan kepada model, trace, maupun bukti kegagalan. |
 | URL yang salah format | URL tidak diperbaiki. |
-| `Secret` diteruskan ke tujuan JSON | Handle tidak membawa nilai, dan nilai rahasia tidak boleh diserialisasi. |
-| Membaca nilai, teks, atau atribut dari kolom aman dengan getter atau matcher `toHaveValue`, `toHaveText`, `toContainText`, atau `toHaveAttribute` | Periksa hasilnya, bukan rahasianya. Nilai yang ditahan akan disamarkan, bukan dianggap kosong atau tidak ada. |
-| `type_secret` dengan nama yang tidak dideklarasikan | Hanya rahasia dalam param langkah yang dapat diisikan. |
+| `Secret` diteruskan ke tujuan JSON | Handle tidak membawa nilai, dan nilai secret tidak boleh diserialisasi. |
+| Membaca nilai, teks, atau atribut dari kolom aman dengan getter atau matcher `toHaveValue`, `toHaveText`, `toContainText`, atau `toHaveAttribute` | Periksa hasilnya, bukan nilai secret. Nilai yang ditahan akan disamarkan, bukan dianggap kosong atau tidak ada. |
+| `type_secret` dengan nama yang tidak dideklarasikan | Hanya secret dalam param langkah yang dapat diisikan. |
 | `type_secret` ke node yang dinonaktifkan atau tidak dapat diedit | Kolom tujuan yang didukung adalah `textbox`, `searchbox`, dan `combobox`. |
-| Kata sandi diisikan ke kolom yang bukan kolom kata sandi | Tujuannya harus sesuai. Rahasia umum dapat mengisi input apa pun yang dapat diedit. Batasan ini tidak berlaku untuk kode `run_code`. |
+| Kata sandi diisikan ke kolom yang bukan kolom kata sandi | Tujuannya harus sesuai. Secret umum dapat mengisi input apa pun yang dapat diedit. Batasan ini tidak berlaku untuk kode `run_code`. |
 | Tool proyek yang mengubah data meminta observasi | Lakukan observasi dalam pemanggilan terpisah. |
 | `vision: 'only'` saat piksel ditahan | Tidak ada sumber lain yang dapat digunakan. |
 | `browser.setCookies` dengan URL cookie yang bukan `http:` atau `https:` | Hanya origin web yang menyimpan cookie. |
@@ -129,7 +129,7 @@ Pemanggilan berikut gagal dengan `POLICY_DENIED`.
 
 <Warning>
 Tidak ada daftar izin origin. Agent dapat mengikuti aplikasi ke situs lain dan
-menggunakan rahasia langkah di sana.
+menggunakan secret langkah di sana.
 </Warning>
 
 ### Kredensial permintaan
@@ -168,7 +168,7 @@ Observasi tidak menyertakan frame anak dari situs lain maupun frame `data:`.
 Engine browser membandingkan nama host tanpa daftar public suffix, sehingga
 domain hosting bersama seperti `vercel.app` dianggap satu situs.
 
-### Pengisian rahasia
+### Pengisian secret
 
 `Secret` adalah handle buram tanpa akses ke teks aslinya. Tiga tujuan
 menerimanya: `fill` milik locator, param langkah agent, dan opsi engine yang
@@ -187,29 +187,29 @@ test('connect Stripe', async ({ screen, agent }) => {
 
 | Cara mengisi | Pemeriksaan sebelum nilai diresolusikan |
 | --- | --- |
-| Dipandu model (`type_secret`) | Langkah mendeklarasikan rahasia. Rahasia sudah dikonfigurasi. Targetnya adalah input aktif dan dapat diedit pada observasi terbaru. Kata sandi diisikan ke kolom kata sandi. Pemeriksaan ini diulangi saat pemutaran ulang. |
+| Dipandu model (`type_secret`) | Langkah mendeklarasikan secret. Secret sudah dikonfigurasi. Targetnya adalah input aktif dan dapat diedit pada observasi terbaru. Kata sandi diisikan ke kolom kata sandi. Pemeriksaan ini diulangi saat pemutaran ulang. |
 | `fill(secret)` deterministik | Tidak ada pemeriksaan pada kolom karena kode tes yang memilihnya. Nilainya tetap didaftarkan untuk disamarkan. |
 
 Model tidak pernah melihat atau memilih nilainya.
 
-### Screenshot setelah rahasia diisi
+### Screenshot setelah secret diisi
 
-Pengisian rahasia tidak menonaktifkan screenshot. Model, tool piksel, dan
+Pengisian secret tidak menonaktifkan screenshot. Model, tool piksel, dan
 artefak yang disimpan runner menerima screenshot tersamar yang sama, baik
 sebelum maupun sesudah pengisian.
 
 <Warning>
-Screenshot hanya menyamarkan kolom aman. Rahasia umum yang diisikan ke input
+Screenshot hanya menyamarkan kolom aman. Secret umum yang diisikan ke input
 biasa akan terlihat di gambar. Begitu juga nilai yang ditampilkan aplikasi di
 tempat lain, misalnya setelah tombol tampilkan kata sandi digunakan. Provider
 model juga menerima gambar tersebut. Gunakan kredensial tes dan perlakukan
 screenshot seperti [video](#where-redaction-stops).
 </Warning>
 
-### Rahasia di opsi engine
+### Secret di opsi engine
 
-A secret di opsi engine, misalnya
-`web({ basicAuth: { password: secrets.get(name) } })`, isn't a fill.
+Secret yang digunakan pada opsi engine, misalnya
+`web({ basicAuth: { password: secrets.get(name) } })`, bukan pengisian secret.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -240,10 +240,10 @@ export default {
 
 ### Penyamaran
 
-Runner mengganti setiap nilai rahasia terdaftar dengan `<secret:name>` pada:
+Runner mengganti setiap nilai secret terdaftar dengan `<secret:name>` pada:
 
 - input model, termasuk hasil tool proyek, kolom teks terstruktur, dan pesan
-  galat tool maupun engine;
+  error tool maupun engine;
 - laporan dan halaman trace, termasuk alasan tes dilewati dan hasil tool AI
   trace;
 - unduhan teks;
@@ -258,15 +258,15 @@ agent bawaan, serta tujuan `e2e explore`.
 
 | Aturan | Rincian |
 | --- | --- |
-| Bentuk yang dicocokkan | Bentuk asli, di-escape sebagai JSON atau HTML, dan di-encode sebagai persen, dengan huruf besar/kecil apa pun (agar CSS `text-transform` tidak menyembunyikannya) serta spasi yang diringkas. |
+| Bentuk yang dicocokkan | Bentuk asli, di-escape sebagai JSON atau HTML, di-encode sebagai persen, dan bentuk string di dalam sebuah nilai seperti yang dicetak `console.log` (termasuk string panjang multi-baris yang diteruskan ke beberapa baris), dengan huruf besar/kecil apa pun (agar CSS `text-transform` tidak menyembunyikannya) serta spasi yang diringkas. |
 | Teks terpotong | Teks yang terpotong karena batas panjang disamarkan jika berakhir dengan 8 karakter pertama atau lebih dari suatu nilai, atau setengah nilai yang panjangnya kurang dari 16 karakter, baik dalam bentuk asli maupun dengan spasi diringkas. |
 | Layar yang diamati | Setiap string (nama, teks, nilai, ID tes, atribut, selector, path frame) disamarkan sekali sebelum dibaca model, tree executor, deskriptor cache pemutaran ulang, atau penanda akhir. |
-| Judul | Disamarkan saat runner mengumpulkan file tes. ID tes, `--grep`, reporter, nama file artefak, dan halaman kegagalan menerima `<secret:name>`. Dua judul yang hanya berbeda pada nilai rahasia memiliki path judul duplikat. |
+| Judul | Disamarkan saat runner mengumpulkan file tes. ID tes, `--grep`, reporter, nama file artefak, dan halaman kegagalan menerima `<secret:name>`. Dua judul yang hanya berbeda pada nilai secret memiliki path judul duplikat. |
 | Executor | `ctx.step` milik executor khusus dan prompt agent bawaan membawa penanda, jadi hanya handle yang dapat mengetik nilai aslinya. |
 | Keluaran konfigurasi | Keluaran yang dicetak saat konfigurasi dimuat ditampilkan setelah pemuatan selesai. Jika pemuatan gagal, keluaran tersebut ditahan. |
 | Panjang minimum | Nilai statis yang lebih pendek dari 6 karakter menghasilkan `INVALID_CONFIG`. Provider yang mengembalikan nilai sependek itu menyebabkan pengisian gagal. |
 | Assertion | Tidak terpengaruh. Penyamaran hanya mengubah hal yang dilaporkan runner. |
-| Entri cache | Nilai rahasia dan bagian nilai yang terpotong tidak pernah disimpan di dalamnya. |
+| Entri cache | Nilai secret dan bagian nilai yang terpotong tidak pernah disimpan di dalamnya. |
 
 ### Kunci provider
 
@@ -287,12 +287,12 @@ bawaan maupun `acp()`. Setiap kunci ditampilkan sebagai `<secret:NAME>`.
 | --- | --- |
 | Hanya kunci utuh | Kunci dicocokkan sebagai satu nilai utuh dalam bentuk di atas. Jika terpotong karena batas panjang, kecocokan tetap ditemukan jika setidaknya setengah kunci tersedia dan panjangnya minimal 16 karakter. Bagian lain dari kunci tidak dianggap cocok. |
 | Panjang | Nilai di bawah 20 karakter, seperti placeholder `ollama` untuk server model lokal, tidak disamarkan. Daftarkan kunci nyata yang lebih pendek di [`secrets`](/reference/config#secrets). Nilai di atas 8.192 karakter juga tidak disamarkan. |
-| Keluaran | Run menahan bagian akhir baris yang belum selesai dan masih mungkin menjadi kunci, seperti pada rahasia. Prompt yang dicetak tanpa baris baru baru tampil bersama keluaran berikutnya, dan hilang jika tes kemudian memblokir proses sampai dihentikan. |
+| Keluaran | Run menahan bagian akhir baris yang belum selesai dan masih mungkin menjadi kunci, seperti pada secret. Prompt yang dicetak tanpa baris baru baru tampil bersama keluaran berikutnya, dan hilang jika tes kemudian memblokir proses sampai dihentikan. |
 | Kunci yang dimuat saat tes | Variabel provider bernama dibaca ulang sebelum setiap langkah direkam. Kunci yang dimuat di `beforeEach` disamarkan pada langkah-langkah berikutnya. |
 | Unduhan | Aplikasi dapat menyajikan kunci runner yang diteruskan melalui `inheritEnv`. Agar kunci yang hanya diberikan melalui `command.env` juga disamarkan, deklarasikan nilainya di `secrets`. Lihat [Unduhan](#downloads) untuk batas pemindaian. |
-| Galat | Jika langkah melempar `MODEL_PROVIDER_FAILED`, `CONTEXT_OVERFLOW`, atau `MODEL_OUTPUT_INVALID`, galat yang ditangkap memiliki teks tersamar dan tidak menyertakan penyebab mentah dari SDK provider. Cocokkan dengan `error.code`. |
-| Sesi | Kunci provider tidak pernah ditambahkan ke rahasia tersimpan dalam [sesi](#sessions). Data yang disimpan aplikasi pada statusnya sendiri, seperti penyimpanan browser, disimpan sesuai adanya dan dienkripsi. |
-| Kunci yang juga merupakan rahasia | Tetap diperlakukan sebagai rahasia Anda: nama dan bagian-bagiannya ikut dicocokkan seperti rahasia lain. |
+| Error | Jika langkah melempar `MODEL_PROVIDER_FAILED`, `CONTEXT_OVERFLOW`, atau `MODEL_OUTPUT_INVALID`, error yang ditangkap memiliki teks tersamar dan tidak menyertakan penyebab mentah dari SDK provider. Cocokkan dengan `error.code`. |
+| Sesi | Kunci provider tidak pernah ditambahkan ke secret tersimpan dalam [sesi](#sessions). Data yang disimpan aplikasi pada statusnya sendiri, seperti penyimpanan browser, disimpan sesuai adanya dan dienkripsi. |
+| Kunci yang juga merupakan secret | Tetap diperlakukan sebagai secret Anda: nama dan bagian-bagiannya ikut dicocokkan seperti secret lain. |
 
 Kunci berikut tidak disamarkan:
 
@@ -301,14 +301,14 @@ Kunci berikut tidak disamarkan:
  - kunci dalam variabel lain, seperti variabel milik provider khusus;
  - kunci yang ditulis langsung di judul tes atau `describe`, alasan tes dilewati,
    atau tujuan `e2e explore`. Cantumkan kunci tersebut di `secrets`;
- - `command.log`, sama seperti semua rahasia;
+ - `command.log`, sama seperti semua secret;
  - login yang disimpan coding agent di keyring OS dan file login milik Claude Code;
  - penalaran model dan argumen pemanggilan tool-nya sendiri saat dikirim kembali
    ke model. Teks model tetap disamarkan;
  - kunci layanan JSON atau file kunci, seperti `AICORE_SERVICE_KEY` dan
    `GOOGLE_APPLICATION_CREDENTIALS`;
  - pada keluaran Node saat `NODE_DEBUG` memuat `child_process` atau `net`,
-   token dan kata sandi yang bukan rahasia run atau kunci provider di atas.
+   token dan kata sandi yang bukan secret run atau kunci provider di atas.
    Run akan [mengeluarkan peringatan](/reference/environment#diagnostics) lalu
    melanjutkan.
 
@@ -320,7 +320,7 @@ Penyamaran mencocokkan string. Hal berikut dapat lolos:
  - nilai yang seluruhnya di-encode, seperti hash, atau base64 di luar
    [unduhan teks](#downloads) dan `redact` pada filter tes;
  - nilai dalam bentuk normalisasi Unicode lain, seperti aksen terurai saat
-   rahasia menggunakan aksen gabungan;
+   secret menggunakan aksen gabungan;
  - teks yang menghapus spasi di dalam nilai. Teks yang menambahkan spasi juga
    lolos, kecuali pada layar yang diamati: jika bentuk nilai setelah spasi
    diringkas cocok, kolom tetap diringkas dan disamarkan;
@@ -331,7 +331,7 @@ Penyamaran mencocokkan string. Hal berikut dapat lolos:
    termasuk dengan `exact: false`, seperti assertion dalam tes;
  - perubahan kapitalisasi yang mengubah panjang (`ß` ditampilkan sebagai
    `SS`) untuk aturan teks terpotong;
- - nilai yang dikembalikan provider rahasia, dalam judul, konten yang dilihat
+ - nilai yang dikembalikan provider secret, dalam judul, konten yang dilihat
    atau dikirim filter tes, dan ringkasan `e2e explore --changed-since`, karena
    ketiganya disamarkan sebelum provider mana pun dijalankan;
  - keluaran console tes yang berjalan di proses runner sendiri saat host
@@ -341,7 +341,7 @@ Penyamaran mencocokkan string. Hal berikut dapat lolos:
    membacanya sebagai kolom biasa: layar yang diamati dan `inputValue`
    menampilkan nilainya, dan `toHaveValue` yang gagal mencetaknya.
    `getAttribute` dan `toHaveAttribute` juga menampilkannya jika atribut HTML
-   `value` berisi nilai tersebut. Rahasia terkonfigurasi tetap ditampilkan
+   `value` berisi nilai tersebut. Secret terkonfigurasi tetap ditampilkan
    sebagai `<secret:name>`. Screenshot tetap menyamarkan kolom, kecuali jika
    berada dalam shadow root tertutup dan halaman juga mengganti
    `querySelectorAll`;
@@ -359,20 +359,20 @@ Penyamaran mencocokkan string. Hal berikut dapat lolos:
 ### Unduhan
 
 Runner memindai unduhan teks UTF-8 (`.txt`, `.csv`, `.json`, `.html`, atau
-`.htm`) jika sesi mengetahui rahasia aplikasi atau [kunci provider](#provider-keys).
+`.htm`) jika sesi mengetahui secret aplikasi atau [kunci provider](#provider-keys).
 Jika hanya kunci provider yang diketahui, file hingga 16 MiB akan dipindai.
 Pemindaian berjalan setelah file disimpan, sehingga pembacaan tepat setelah
 `waitForDownload` dapat melihat byte aslinya. Pemindaian mengganti hal berikut
 dengan `<secret:name>`:
 
 - setiap kemunculan utuh suatu nilai;
-- untuk rahasia, rangkaian minimal 8 karakter dari nilainya, baik spasinya
+- untuk secret, rangkaian minimal 8 karakter dari nilainya, baik spasinya
   diringkas maupun tidak, sehingga teks lain yang kebetulan memiliki 8
   karakter yang sama juga disamarkan; kunci provider hanya cocok jika utuh;
 - rangkaian base64 atau base64url yang dapat didekode menjadi salah satu nilai
   tersebut.
 
-Pemindaian berhasil dengan rahasia aplikasi memberi label unduhan
+Pemindaian berhasil dengan secret aplikasi memberi label unduhan
 `redaction: "complete"`. Pemindaian yang hanya menggunakan kunci provider
 tetap memberi label `redaction: "incomplete"`, meskipun kuncinya diganti.
 Pemindaian yang dilewati atau gagal membiarkan unduhan apa adanya dan memberi
@@ -381,9 +381,9 @@ label `incomplete`.
 ### Sesi
 
 Sesi tersimpan memuat status autentikasi. Ciphertext yang sama juga memuat
-nilai rahasia yang diresolusikan tes penyiapan dari provider. Tes yang
+nilai secret yang diresolusikan tes penyiapan dari provider. Tes yang
 memulihkannya akan menyamarkan nilai tersebut. Envelope-nya memuat nama
-rahasia tanpa enkripsi, tetapi tetap diautentikasi.
+secret tanpa enkripsi, tetapi tetap diautentikasi.
 
 | Properti | Nilai |
 | --- | --- |
@@ -395,7 +395,7 @@ rahasia tanpa enkripsi, tetapi tetap diautentikasi.
 | Pembersihan | Direktori dihapus saat run berakhir |
 
 Runner menolak sesi yang tidak valid, kedaluwarsa, tidak tersedia, atau tidak
-cocok. Lihat [galat sesi](/reference/errors).
+cocok. Lihat [error sesi](/reference/errors).
 
 ### Kepercayaan cache
 
@@ -407,7 +407,7 @@ Entri cache memutar ulang tindakan tanpa model dan tidak ditandatangani.
 | Nama file | Hash dari kunci yang diharapkan. File yang lebih besar dari 1 MiB ditolak. |
 | Kunci | Konteks agent hanya disimpan sebagai hash teksnya yang sudah disamarkan. |
 | Isi | Tindakan dan ringkasan tersamar. Pemutaran ulang hanya menjalankan tindakan. Nilai lain yang diketik disimpan apa adanya. |
-| Pengisian rahasia | Nama rahasia disimpan dan pengisian harus diizinkan ulang saat diputar ulang. |
+| Pengisian secret | Nama secret disimpan dan pengisian harus diizinkan ulang saat diputar ulang. |
 | Agent | Entri yang direkam satu agent tidak pernah diputar ulang untuk agent lain. |
 | Layar awal | Entri yang tidak dimulai dengan navigasi hanya diputar ulang pada rute tempat entri direkam: path dan query yang sama, dengan mengabaikan ID yang dibuat otomatis. Rute pada origin aplikasi cocok di setiap deployment yang berbagi `app.identity`. Rute pada origin lain tetap terikat ke origin tersebut. Lihat [Caching](/cache). |
 | CI | Mode cache menjadi `read-only` jika tidak disetel, kecuali Anda mengonfigurasi `cache.store`. |
@@ -423,7 +423,7 @@ konfigurasikan.
 
 | Path | Isi | Penyamaran |
 | --- | --- | --- |
-| `report.json` | Rekaman run. Galat, kutipan penalaran, dan ringkasan tindakan diproses oleh penyamar. | complete |
+| `report.json` | Rekaman run. Error, kutipan penalaran, dan ringkasan tindakan diproses oleh penyamar. | complete |
 | `results/<test>/trace.md` | Halaman trace yang dibuat dari laporan tersamar. | complete |
 | `results/.../*.png` | Screenshot dengan kolom aman disamarkan. | complete |
 | `results/.../*.webm`, `*.mp4` | Video, diaktifkan melalui `video` atau `--video`. | incomplete |
@@ -449,7 +449,7 @@ penyamaran unduhan, beserta label `redaction` yang dicatat laporan.
 | Unduhan browser Playwright | Sekali, jika browser belum tersedia. |
 | Endpoint DevTools di `web({ connect })` | Setiap run pada target tersebut. |
 | API GitHub | Hanya dari reporter `@e2e-dev/github`. |
-| Provider `model` yang Anda berikan | Hanya dari [`decisionFilter()`](/filters): diff perubahan commit (file yang hanya berubah di working tree dikirim sebatas namanya), file tes, dan file penyiapan yang menyimpan sesinya. Data disamarkan seperti [unduhan teks](#downloads), kecuali nilai yang dikembalikan provider rahasia. |
+| Provider `model` yang Anda berikan | Hanya dari [`decisionFilter()`](/filters): diff perubahan commit (file yang hanya berubah di working tree dikirim sebatas namanya), file tes, dan file penyiapan yang menyimpan sesinya. Data disamarkan seperti [unduhan teks](#downloads), kecuali nilai yang dikembalikan provider secret. |
 | `registry.npmjs.org` | Maksimal satu permintaan sehari dari perintah CLI yang dijalankan di terminal untuk memeriksa rilis e2e terbaru. Dilewati di CI, saat stderr dialihkan, untuk `e2e mcp` dan `e2e upgrade`, atau jika `E2E_UPDATE_CHECK_DISABLED`, `NO_UPDATE_NOTIFIER`, `E2E_TELEMETRY_DISABLED`, atau `DO_NOT_TRACK` disetel. Ada satu permintaan per laporan `e2e feedback`, kecuali dengan `--allow-outdated`, `E2E_TELEMETRY_DISABLED`, atau `DO_NOT_TRACK`. Setiap kali `e2e upgrade` dijalankan, ada satu permintaan per paket `e2e` atau `@e2e-dev/*` yang memiliki versi registry di proyek; permintaan memakai `npm_config_registry` jika disetel oleh pengelola paket, lalu paket diinstal dari registry milik pengelola paket tersebut. |
 | `api.limrun.com` (atau `LIMRUN_BASE_URL`) dan perangkatnya | Hanya dari [`limrun()`](/integrations/limrun). Login menggunakan `LIMRUN_API_KEY`. |
 | API Kernel dan browser ter-host-nya | Hanya dari [`kernel()`](/integrations/kernel). |
@@ -476,4 +476,4 @@ aplikasi Anda dapat membuat koneksi tambahan.
 | --- | --- |
 | `e2e mcp` | Menggunakan stdio dan otorisasi tindakan yang sama dengan run tes. Secara bawaan, maksimal empat sesi terbuka ([`--max-sessions`](/reference/mcp), dari 1 sampai 16). Sesi yang menganggur ditutup. `open_session {engine}` memuat paket terinstal yang disebut agent dan memanggil ekspor yang disebutnya. Kode tersebut berjalan dengan kewenangan penuh server, seperti impor konfigurasi. `engine` hanya boleh menyebut paket, bukan path atau URL; server tidak menginstal apa pun. |
 | `e2e explore` | Menawarkan semua kredensial terkonfigurasi pada setiap langkah. Explorer melihat nama akun dan nama pengguna. Kata sandi tetap berupa handle dan memerlukan engine yang mendukung pengisian sensitif; tanpa dukungan itu, explorer melewatinya. Jika tidak ada kredensial, explorer mungkin mencoba login menggunakan kredensial tes rekaan yang diketik sebagai teks biasa. |
-| `e2e explore --changed-since` | Mengirim pesan commit, nama file yang berubah, dan patch commit sejak basis ke model, dipotong agar muat di konteks. Pada job GitHub Actions `pull_request` atau `pull_request_target`, atau pipeline merge request GitLab, judul dan deskripsi pull request juga dikirim. File yang tidak diubah commit, misalnya file yang dibuat CI, dan perubahan lokal setelah commit hanya disebutkan namanya; isinya tidak dibaca. Nilai rahasia yang diberikan konfigurasi sebagai string, beserta rangkaian minimal 8 karakter darinya, disamarkan. Nilai dari provider rahasia dan rahasia yang di-commit ke repositori tetapi tidak disebut konfigurasi akan diterima model. |
+| `e2e explore --changed-since` | Mengirim pesan commit, nama file yang berubah, dan patch commit sejak basis ke model, dipotong agar muat di konteks. Pada job GitHub Actions `pull_request` atau `pull_request_target`, atau pipeline merge request GitLab, judul dan deskripsi pull request juga dikirim. File yang tidak diubah commit, misalnya file yang dibuat CI, dan perubahan lokal setelah commit hanya disebutkan namanya; isinya tidak dibaca. Nilai secret yang diberikan konfigurasi sebagai string, beserta rangkaian minimal 8 karakter darinya, disamarkan. Nilai dari provider secret dan secret yang di-commit ke repositori tetapi tidak disebut konfigurasi akan diterima model. |

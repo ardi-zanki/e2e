@@ -27,7 +27,7 @@ ID adalah factory yang dipanggil tanpa opsi.
 Reporter bawaan hanya menggunakan kontrak [`Reporter`](#custom-reporters),
 sehingga reporter buatan Anda dapat melakukan semua hal yang sama.
 
-## Reference
+## Referensi
 
 ### Reporter bawaan
 
@@ -43,7 +43,7 @@ sehingga reporter buatan Anda dapat melakukan semua hal yang sama.
 | [`github()`](#github) | Komentar pull request dan ringkasan job |
 | [`htmlReporter()`](#htmlreporter) | Menulis `<output>/report.html` |
 
-| Galat | Kondisi |
+| Error | Kondisi |
 | --- | --- |
 | `INVALID_CONFIG` | `reporters` bukan array. |
 | `INVALID_CONFIG` | ID selain `list`, `dot`, `line`, `json`, `junit`, `markdown`, atau `ctrf`. |
@@ -71,13 +71,13 @@ reporters: ['list'], // default
   dicetak setelah selesai.
 - [`onSummary`](#onsummary)-nya mencetak baris ringkasan dari semua reporter di
   bawah ringkasan `list`.
-- Bagian `Failed Tests` menampilkan galat setiap kegagalan, baris yang gagal,
+- Bagian `Failed Tests` menampilkan error setiap kegagalan, baris yang gagal,
   kecocokan di sekitar locator yang gagal, log aplikasi, dan halaman trace.
-  Bagian ini mengutip 3 galat pertama aplikasi (galat console, pengecualian
+  Bagian ini mengutip 3 error pertama aplikasi (error console, pengecualian
   yang tidak ditangani, permintaan gagal, respons 5xx), yang disamarkan seperti
   [halaman trace](/reference/config#what-a-trace-page-holds).
 - Keluaran diakhiri baris `Failed` untuk setiap tes gagal: file dan barisnya,
-  baris pertama pesan galat, serta halaman trace jika ditulis.
+  baris pertama pesan error, serta halaman trace jika ditulis.
 
 #### `dot`
 
@@ -171,7 +171,7 @@ reporters: ['list', 'markdown'],
 Reporter ini melakukan hal yang sama seperti `junit` untuk `summary.md` melalui
 [`renderMarkdownReport`](#rendermarkdownreport), dan menggunakan `outputFile`
 yang sama: `markdown({ outputFile: 'reports/summary.md' })`. Untuk setiap
-kegagalan, reporter ini menyertakan 3 galat pertama aplikasi seperti
+kegagalan, reporter ini menyertakan 3 error pertama aplikasi seperti
 [`list`](#list).
 
 <a id="rendermarkdownreport" />
@@ -233,7 +233,7 @@ reporters: ['list', 'ctrf'],
 - `status` memakai nilai CTRF: `passed`, `failed`, `skipped`, atau `other`.
   `rawStatus` mempertahankan nilai e2e: `timed-out` menjadi `failed`, dan
   `interrupted` menjadi `other`.
-- Galat run, misalnya kegagalan `afterAll`, masuk ke `results.errors` dan
+- Error run, misalnya kegagalan `afterAll`, masuk ke `results.errors` dan
   tidak pernah dihitung sebagai tes. Tool yang hanya menghitung tes gagal
   akan menganggap run tersebut berhasil, jadi
   [jadikan exit code sebagai syarat job](/ci#gate-pull-requests).
@@ -246,7 +246,7 @@ reporters: ['list', 'ctrf'],
   dibuka tes dengan `launch()` dihitung sebagai milik grup. File dari
   percobaan ulang yang dihentikan, atau dari percobaan grup yang tidak
   menjalankan tes, hanya ada di `report.json`.
-- Setiap teks yang disalin dari laporan kembali melewati penyamaran rahasia
+- Setiap teks yang disalin dari laporan kembali melewati penyamaran secret
   milik run. Tautan yang akan berubah akibat penyamaran tidak disertakan.
 - Data yang tidak memiliki kolom di CTRF, seperti status e2e setiap langkah
   serta token model dan biaya run, disimpan di bawah kunci `e2e-inc.e2e`
@@ -280,7 +280,7 @@ const reporter = github({ key: 'chromium' });
 
 `@e2e-dev/html-reporter` menulis run sebagai satu halaman yang dibuka di
 browser: daftar tes per file dengan tab status dan kotak pencarian, serta
-percobaan, galat, langkah, screenshot, dan video untuk setiap tes. Lihat
+percobaan, error, langkah, screenshot, dan video untuk setiap tes. Lihat
 [HTML report](/html-report) untuk pengaturan dan screenshot.
 
 ```ts
@@ -304,7 +304,7 @@ const reporter = htmlReporter({ media: 'embed' });
   | `'none'` | tidak menyertakannya dan hanya menampilkan teks | kirim file tersebut |
 
   Tautan unduhan menyimpan file alih-alih membukanya. Unduhan yang tidak dapat
-  diperiksa runner untuk mencari rahasia, seperti PDF atau file zip, tidak
+  diperiksa runner untuk mencari secret, seperti PDF atau file zip, tidak
   disertakan dalam halaman sematan. Video yang disimpan layanan browser atau
   perangkat ter-host tetap berupa tautan.
 - `outputFile` menempatkan halaman di lokasi lain, menggunakan path dari root
@@ -319,8 +319,8 @@ const reporter = htmlReporter({ media: 'embed' });
 - Jika file tes berada di dalam proyek, halaman menyertakan beberapa baris
   kode di sekitar setiap langkah agar ikut terlihat dalam laporan yang
   dibagikan.
-- **copy prompt** pada galat percobaan yang gagal menyalin detail kegagalan
-  untuk coding agent: galat, langkah-langkah, tindakan langkah yang gagal,
+- **copy prompt** pada error percobaan yang gagal menyalin detail kegagalan
+  untuk coding agent: error, langkah-langkah, tindakan langkah yang gagal,
   serta path dari halaman trace, pohon layar, screenshot, dan video yang ada,
   relatif terhadap root proyek.
 
@@ -396,7 +396,7 @@ name: 'upload',
 Atur nilai ini jika reporter menampilkan run kepada pengguna di terminal,
 seperti yang dilakukan [`list`](#list), [`dot`](#dot), dan [`line`](#line).
 Runner tidak akan
-mencetak [output](#output), galat run, atau [pause](#pauses) sendiri.
+mencetak [output](#output), error run, atau [pause](#pauses) sendiri.
 
 ```ts
 interactive: true, // default: false
@@ -410,13 +410,13 @@ interactive: true, // default: false
   pada event dan laporan karena keduanya sudah disamarkan.
 - Jika digunakan bersama `json`, keluaran yang ditulis ke stdout akan dicetak
   ke stderr.
-- Tanpa reporter interaktif, runner mencetak output, galat run, dan jeda ke
+- Tanpa reporter interaktif, runner mencetak output, error run, dan jeda ke
   stderr. Runner tidak pernah menulis ke stdout, sehingga stdout hanya berisi
   keluaran reporter yang diarahkan ke sana, seperti laporan `json`.
 - Keluaran reporter lain di luar [`onSummary`](#onsummary) dihitung sebagai
   keluaran kode Anda: disamarkan dan ditampilkan seperti keluaran lainnya.
-- Jika `onEvent` reporter interaktif melempar galat atau menolak promise,
-  runner akan mencetak galat itu untuk sisa run.
+- Jika `onEvent` reporter interaktif melempar error atau menolak promise,
+  runner akan mencetak error itu untuk sisa run.
 - Ctrl-C kedua tidak menghentikan `onRunFinished`-nya: keluarannya bersifat
   lokal.
 - Maksimal satu reporter boleh bersifat interaktif.
@@ -443,9 +443,9 @@ Daftarnya tersedia di bagian [Events](#events).
 
 <Note>
 `onEvent` adalah satu-satunya hook langsung. Hook ini tidak boleh memblokir
-atau melempar galat. Lakukan pekerjaan lambat di `onRunFinished`. Jika hook
-melempar galat, reporter dinonaktifkan untuk sisa run dan satu baris di stderr
-menyebutkan nama reporter, jenis event, dan galatnya. Hasil run tidak berubah.
+atau melempar error. Lakukan pekerjaan lambat di `onRunFinished`. Jika hook
+melempar error, reporter dinonaktifkan untuk sisa run dan satu baris di stderr
+menyebutkan nama reporter, jenis event, serta error yang terjadi. Hasil run tidak berubah.
 </Note>
 
 #### `reportFiles`
@@ -565,7 +565,7 @@ sendiri. Reporter `json` tidak menyertakannya.
   `beforeAll` atau `afterAll` yang cakupannya mencakup tes itu, dari run
   sebelumnya yang melaporkannya.
 - Laporan gabungan menampilkan hasil yang dibawa tersebut sebagai pengganti
-  hasil tidak terpilih dan menghitung kegagalan atau galat hook yang dibawa
+  hasil tidak terpilih dan menghitung kegagalan atau error hook yang dibawa
   sebagai bagian dari hasil akhir.
 - Artefak yang dirujuk kedua laporan tersedia di disk di bawah `artifactsRoot`.
 
@@ -592,7 +592,7 @@ sendiri. Reporter `json` tidak menyertakannya.
   setelah grup serial mengambil kembali anggotanya), `note` (dipotong hingga
   1024 karakter; untuk filter yang gagal atau timeout, berisi peringatan
   penyebabnya), dan `outcome` jika tidak ada tes yang dikeluarkan: `failed`
-  jika filter melempar galat atau mengembalikan hasil tidak valid, dan
+  jika filter melempar error atau mengembalikan hasil tidak valid, dan
   `timed-out` jika berjalan lebih dari 5 menit. Filter tanpa tes tidak
   dipanggil dan tidak memiliki catatan.
 - Setelah filter membuat keputusan, `run.changes` berisi perubahan yang
@@ -676,7 +676,7 @@ type RunEventFact =
   adalah URL yang diperiksa probe kesiapan, dengan port bebas yang sudah
   diisi dan tanpa userinfo atau query. `outcome` bernilai `reused` jika
   perintah service atau app terhubung ke proses yang sudah melayani URL-nya,
-  `failed` jika filter melempar galat atau mengembalikan hasil yang tidak
+  `failed` jika filter melempar error atau mengembalikan hasil yang tidak
   valid, dan `timed-out` jika filter berjalan lebih dari 5 menit.
 - `notice` menyebutkan tujuan barisnya pada `target`: target, `app`,
   `collect`, `filter` untuk progres dan ringkasan filter tes, atau `run`.
@@ -751,7 +751,7 @@ interface CollectedTestInfo {
   progres langkah dan muncul dalam hasil akhir.
 
 <Note>
-Rahasia disamarkan sebelum event dibuat. Pesan galat dan alasan tes dilewati
+Secret disamarkan sebelum event dibuat. Pesan error dan alasan tes dilewati
 hanya dibersihkan dari escape ANSI dan karakter kontrol selain tab, baris
 baru, serta `\r` pada pemisah baris `\r\n`; perlakukan teks tersebut sebagai
 data yang tidak tepercaya.
@@ -853,9 +853,8 @@ onEvent(event) {
 ### Jeda
 
 `paused` menunjukkan bahwa tes sedang menunggu pengguna: sebelum langkah
-[`--step`](/debugging#step-through-a-test) holds (`reason: 'step'`), or at
-ditahan oleh [`--step`](/debugging#step-through-a-test) (`reason: 'step'`),
-atau saat [`screen.pause()`](/debugging#pause-a-test) (`reason: 'pause'`).
+[`--step`](/debugging#step-through-a-test) (`reason: 'step'`), atau saat
+[`screen.pause()`](/debugging#pause-a-test) (`reason: 'pause'`).
 `resumed` menunjukkan bahwa tes berjalan kembali.
 
 ```ts
@@ -911,7 +910,7 @@ hello from the test
   keluaran dicetak ke stderr sebagaimana adanya.
 - Keluaran saat konfigurasi dimuat dicetak ke stderr sebelum header run. Jika
   pemuatan gagal, pesan peringatan akan menggantikannya.
-- Runner [menyamarkan](/reference/security#redaction) nilai rahasia.
+- Runner [menyamarkan](/reference/security#redaction) nilai secret.
 - Laporan tidak menyertakan keluaran konsol. Gunakan `expect` atau artefak
   untuk informasi yang perlu dibaca orang lain nanti.
 
@@ -980,7 +979,7 @@ bunx e2e run --reporter list,junit
   `--reporter junit` hanya menjalankan `junit`, dan tetap menulis
   `reports/junit.xml`.
 - Konfigurasi tanpa reporter [interaktif](#interactive) tidak menampilkan
-  tampilan run. Galat run tetap dicetak di stderr, masing-masing dengan format
+  tampilan run. Error run tetap dicetak di stderr, masing-masing dengan format
   `CODE: message`.
 - Konfigurasi yang memiliki reporter interaktif sendiri menolak
   `--reporter list`, `--reporter dot`, dan `--reporter line`: hanya satu

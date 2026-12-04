@@ -38,7 +38,7 @@ Plug'n'Play, atau Bun. Dengan Yarn Plug'n'Play pada Node.js 24.8 hingga
 24.11.0, file `.cts` gagal dimuat.
 </Note>
 
-## Reference
+## Referensi
 
 ### Bantuan dan versi
 
@@ -72,7 +72,7 @@ $ npx e2e --version
 | [`e2e login`](#e2e-login) | Login ke langganan model |
 | [`e2e logout`](#e2e-logout) | Menghapus login yang tersimpan |
 | [`e2e models`](#e2e-models) | Menampilkan model dari login yang tersimpan |
-| [`e2e guide`](#e2e-guide) | Menampilkan skill agen |
+| [`e2e guide`](#e2e-guide) | Menampilkan skill agent |
 | [`e2e mcp`](#e2e-mcp) | Menyediakan sesi aktif melalui MCP |
 | [`e2e run`](#e2e-run) | Menjalankan tes |
 | [`e2e explore`](#e2e-explore) | Menjelajahi aplikasi untuk mencapai tujuan |
@@ -115,9 +115,9 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | `-y`, `--yes` | Melewati prompt. Jawaban yang tidak diberikan sebagai flag menggunakan nilai default: engine Web, Vercel AI Gateway, konfigurasi skill dan MCP di kedua lokasi, tanpa pipeline CI, dan tanpa instalasi. |
 | `--example [name]` | Memulai dari aplikasi contoh: `with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`, `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, `with-maui`, atau `with-electron`. Awalan `with-` bersifat opsional. Jika nama tidak diberikan, daftar pilihan akan ditampilkan. Lihat [Memulai dari aplikasi contoh](#starting-from-an-example). |
 | `--engine <ids>` | Engine untuk konfigurasi baru: `web`, `mobile`, `electron`, atau `desktop`. Pisahkan dengan koma atau ulangi flag; `web,mobile` membuat target untuk masing-masing engine. Default: ditanyakan. |
-| `--gateway <id>` | Gateway model untuk langkah agen dalam konfigurasi baru: `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok`, atau `none`. Default: ditanyakan. |
+| `--gateway <id>` | Gateway model untuk langkah agent dalam konfigurasi baru: `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok`, atau `none`. Default: ditanyakan. |
 | `--endpoint <url>` | URL dasar untuk `--gateway openai-compatible` dan otomatis mengaktifkan gateway tersebut. Gunakan HTTPS atau HTTP pada host loopback. Default: ditanyakan; `http://127.0.0.1:11434/v1` jika memakai `--yes`. |
-| `--skills <dirs>` | Lokasi untuk memasang skill agen: `.agents/skills`, `.claude/skills`, atau `none`. `.agents/skills` juga menambahkan baris skill ke `AGENTS.md`, sedangkan `.claude/skills` menambahkannya ke `CLAUDE.md`; `none` membiarkan kedua file tetap seperti semula. Pisahkan dengan koma atau ulangi flag. Default: ditanyakan. |
+| `--skills <dirs>` | Lokasi untuk memasang skill agent: `.agents/skills`, `.claude/skills`, atau `none`. `.agents/skills` juga menambahkan baris skill ke `AGENTS.md`, sedangkan `.claude/skills` menambahkannya ke `CLAUDE.md`; `none` membiarkan kedua file tetap seperti semula. Pisahkan dengan koma atau ulangi flag. Default: ditanyakan. |
 | `--mcp <files>` | Lokasi untuk mendaftarkan server MCP: `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml`, atau `none`. Pisahkan dengan koma atau ulangi flag. Default: ditanyakan. |
 | `--ci <id>` | Pipeline CI untuk tes, satu job per platform: `github-actions`, `gitlab`, atau `none`. Lihat [Pipeline CI](#ci-pipeline). Default: ditanyakan; `none` jika memakai `--yes`. |
 | `--install`, `--no-install` | Apakah dependensi akan dipasang. Default: ditanyakan; `--no-install` jika memakai `--yes`. |
@@ -149,13 +149,13 @@ Untuk proyek baru, wizard akan menanyakan hal-hal berikut:
   **Desktop (macOS)** menambahkan `@e2e-dev/desktop` dan membuka Calculator;
   di luar macOS, `init` memberi tahu bahwa target tersebut tidak dapat
   dijalankan.
-- **Penyedia model atau langganan untuk langkah agen:** Vercel AI Gateway,
+- **Penyedia model atau langganan untuk langkah agent:** Vercel AI Gateway,
   OpenRouter, endpoint yang kompatibel dengan OpenAI atau endpoint lokal,
   ChatGPT, GitHub Copilot, OpenCode Console, SuperGrok, atau **Skip for now**
   (untuk tes yang hanya menggunakan locator). Wizard tidak meminta kunci API.
   Pengguna langganan dapat login nanti dengan [`e2e login`](#e2e-login).
   Lihat [Model](/models) dan [Langganan](/subscriptions).
-- **Lokasi pemasangan skill agen** (lihat [e2e guide](#e2e-guide)).
+- **Lokasi pemasangan skill agent** (lihat [e2e guide](#e2e-guide)).
   `.agents/skills/` digunakan oleh Codex, Cursor, Copilot, Gemini CLI, OpenCode,
   dan Zed; `.claude/skills/` digunakan oleh Claude Code. Keduanya sudah dipilih.
 - **Lokasi pendaftaran [server MCP](/reference/mcp).** `.mcp.json` untuk
@@ -183,7 +183,7 @@ pilihan terakhir. Proses instalasi dapat mengubah lockfile, termasuk di CI.
 | --- | --- |
 | `package.json` | Jika belum ada, dibuat sebagai paket ESM privat; jika sudah ada, hanya dependensi dan skrip yang belum tersedia yang ditambahkan. Paket terkait (`@e2e-dev/core`, `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/electron`, `@e2e-dev/desktop`) menggunakan rentang versi caret dari rilis yang sama dengan CLI, atau versi tersebut secara persis jika CLI merupakan prarilis. Skrip `test:e2e` yang menjalankan `e2e run` juga ditambahkan jika belum ada. |
 | `e2e.config.ts` | Satu target untuk setiap engine yang dipilih, dengan aplikasi di dalam `app`. Playwright membaca `APP_URL` (default `http://localhost:3000`) ke `app.url` dan menampilkan `app.command` sebagai komentar. Untuk aplikasi Next.js atau Vite, `app.url` dan `app.command` ditetapkan sebagai gantinya; lihat [Aplikasi Next.js](#nextjs-apps) dan [Aplikasi Vite](#vite-apps). Pada iOS, Mobile menetapkan `app: { bundleId: 'Settings' }`; pada Android, `com.android.settings`; serta `workers: 1`. Desktop menetapkan `app: { bundleId: 'com.apple.calculator' }`. Jika menggunakan gateway, `agents.default` bernilai `{ model, system }`. |
-| `tests/example.e2e.ts` | Hanya dibuat bersama konfigurasi baru. Berisi tes pembuka aplikasi yang berhasil pada halaman apa pun, serta tes agen yang dikomentari. Untuk pengaturan perangkat, isinya berupa pemeriksaan Settings; untuk desktop, pemeriksaan Calculator. Jika beberapa engine dipilih, satu file dibuat untuk tiap engine, misalnya `tests/web.e2e.ts` dan `tests/electron.e2e.ts`. Setiap tes menetapkan `platforms` ke platform targetnya sendiri agar target lain melewatinya. |
+| `tests/example.e2e.ts` | Hanya dibuat bersama konfigurasi baru. Berisi tes pembuka aplikasi yang berhasil pada halaman apa pun, serta tes agent yang dikomentari. Untuk pengaturan perangkat, isinya berupa pemeriksaan Settings; untuk desktop, pemeriksaan Calculator. Jika beberapa engine dipilih, satu file dibuat untuk tiap engine, misalnya `tests/web.e2e.ts` dan `tests/electron.e2e.ts`. Setiap tes menetapkan `platforms` ke platform targetnya sendiri agar target lain melewatinya. |
 | `.gitignore` | Menambahkan `node_modules/`, `.e2e/results/`, `.e2e/cache/`, `.e2e/sessions/`, `.e2e/report.json`, `.e2e/ai-trace.json`, `.e2e/timings.json`, `.e2e/junit.xml`, `.e2e/summary.md`, `.e2e/ctrf.json`, `.e2e/logs/`, dan `.e2e/videos/`. Cache hanya disertakan dalam commit jika dipilih; lihat [menyertakan cache pemutaran ulang dalam commit](/cache#commit-the-replay-cache). |
 | `.agents/skills/e2e/`, `.claude/skills/e2e/` | `SKILL.md` dan satu file `references/<topic>.md` untuk tiap topik `e2e guide`. Jika keduanya dipilih, direktori Claude Code menjadi symlink relatif (`../../.agents/skills/e2e`) ke salinan tersebut. |
 | `AGENTS.md`, `CLAUDE.md` | Menambahkan baris `End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.` ke `AGENTS.md` jika skill dipasang di `.agents/skills/`, dan baris yang sama dengan `.claude/skills/e2e/SKILL.md` ke `CLAUDE.md` jika dipasang di `.claude/skills/`. File dibuat jika belum ada; isi file yang sudah ada selain baris tersebut tidak diubah. Keduanya tidak disentuh jika menggunakan `--skills none`. |
@@ -281,7 +281,7 @@ bunx e2e init --yes --ci gitlab
 - Target Electron tidak mendapat job karena memerlukan display, dan `init`
   akan menjelaskannya. Lihat [Menjalankan di CI pada Linux](/electron#run-in-ci-on-linux).
 - Target macOS juga tidak mendapat job, dan `init` menjelaskan bahwa target
-  itu memerlukan runner Mac dengan izin Accessibility untuk agen CI. Lihat
+  itu memerlukan runner Mac dengan izin Accessibility untuk agent CI. Lihat
   [Desktop](/desktop#set-up).
 - Job mobile membangun aplikasi. Aplikasi Expo dibangun dengan `expo run:ios`,
   `expo prebuild`, dan Gradle. Aplikasi React Native tanpa Expo membangun
@@ -312,7 +312,7 @@ bunx e2e init --yes --ci gitlab
   karena tidak ada hal lain yang menjalankan aplikasi di runner. Peringatan
   juga diberikan untuk gateway langganan yang login-nya tersimpan di komputer
   Anda, dan `baseURL` kompatibel dengan OpenAI yang menunjuk ke komputer Anda:
-  langkah agen akan gagal di CI untuk keduanya.
+  langkah agent akan gagal di CI untuk keduanya.
 - File pipeline yang sudah ada tidak diubah. Jika `.gitlab-ci.yml` sudah ada,
   `init` menulis `.gitlab/e2e.gitlab-ci.yml` di sampingnya dan menampilkan
   baris `include:` yang perlu ditambahkan. Job berjalan pada tahap `test`,
@@ -388,10 +388,10 @@ permissions:
   tetapkan `skills: true` atau jalankan `pnpm approve`. Setiap instalasi akan
   menautkan skill ke folder skill di root dan menambahkan tautan itu ke
   `.gitignore` folder tersebut, sehingga skill ikut diperbarui setiap kali
-  `e2e` diperbarui. Sebelum instalasi pertama, skill belum tersedia: agen
+  `e2e` diperbarui. Sebelum instalasi pertama, skill belum tersedia: agent
   yang membaca clone baru tidak akan menemukan file di jalur itu.
 - **Salinan sekaligus tautan.** Jika salinannya masih ada, pnpm menautkan
-  skill di sebelahnya dengan nama `pnpm-e2e-e2e`, sehingga agen memuat dua
+  skill di sebelahnya dengan nama `pnpm-e2e-e2e`, sehingga agent memuat dua
   skill `e2e`. `init` dan `upgrade` akan memberi peringatan: hapus salinannya,
   lalu jalankan `pnpm install --force` agar nama tautan berubah menjadi
   `e2e`. Kedua perintah tersebut mempertahankan tautan pnpm.
@@ -430,7 +430,7 @@ permissions:
   dikenali ([Skill yang ditautkan oleh pnpm](#skills-linked-by-pnpm)), tautan
   tersebut dibiarkan dan salinan baru tidak dibuat. `init` dapat memperbaiki
   salinan yang tidak memiliki `SKILL.md` di direktori skill lain, serta
-  memberi peringatan jika satu folder berisi salinan dan tautan sehingga agen
+  memberi peringatan jika satu folder berisi salinan dan tautan sehingga agent
   dapat memuat dua skill.
 - Salinan `.claude/skills/e2e/` dari versi sebelumnya diubah menjadi symlink
   jika hanya berisi file yang disediakan paket. Jika ada file lain, direktori
@@ -661,9 +661,7 @@ cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
   sebagai marketplace tim.
 - Jalankan dua skill lainnya menggunakan nama plugin: `/e2e:<skill>` di
   Claude Code, `$e2e:<skill>` di Codex, dan `/<skill>` di Cursor.
-- Di Codex dan Cursor, plugin juga menambahkan
-  [server MCP](/reference/mcp#setup). Di Claude Code dan Grok Build,
-  daftarkan server tersebut pada proyek.
+- Plugin juga menambahkan [server MCP](/reference/mcp#setup).
 
 Versi plugin mengikuti rilis e2e. Untuk memperbaruinya, jalankan perintah
 berikut lalu mulai sesi baru. Di Cursor, jalankan kembali perintah
@@ -816,7 +814,7 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
   atau pada file mana pun ketika run tidak menggunakan argumen posisi. File
   yang tidak dipilih dan gagal diimpor atau mendaftarkan tesnya akan dilewati
   dengan pemberitahuan. Jika sesi tes terpilih kemudian tidak memiliki tes
-  penyiapan, pesan galat menyebutkan file tempat penyiapan mungkin berada.
+  penyiapan, pesan error menyebutkan file tempat penyiapan mungkin berada.
 - Argumen posisi yang diawali `-` tetapi tidak menunjuk ke file menghasilkan
   kesalahan penggunaan dengan kode keluar 2. `pnpm test:e2e -- --headed`
   akan mengalaminya. Pesan menampilkan bentuk langsungnya:
@@ -851,7 +849,7 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 | --- | --- |
 | `--headed` | Menampilkan antarmuka jika engine mendukungnya. |
 | `--device <name>` | Simulator, emulator, atau ponsel yang digunakan target mobile terpilih untuk run ini, menggantikan opsi `device`-nya: nama perangkat, UDID simulator, atau serial emulator (`emulator-5554`). Berlaku pada satu target terpilih yang dapat menggunakan perangkat; target terpilih lain (`web()` atau target dengan perangkat yang disewa provider) tetap berjalan sesuai konfigurasi. Jika beberapa target terpilih dapat menggunakan perangkat, pilih satu dengan `--target`, atau run gagal dengan `TARGET_REQUIRED`. Jika tidak ada target yang dapat menggunakannya, hasilnya `UNSUPPORTED_CAPABILITY`. `e2e login --device` adalah flag yang berbeda. |
-| `--agent <names>` | Menjalankan tes yang tidak dipatok sekali untuk setiap agen terpilih; nama dipisahkan koma atau flag diulang. Default: `default`. Untuk tes dengan `{ agent }`, nama yang sama-sama dipilih akan digunakan jika ada; jika tidak, nama milik tes dipertahankan. Nama yang tidak dikenal menghasilkan `INVALID_CONFIG`. |
+| `--agent <names>` | Menjalankan tes yang tidak dipatok sekali untuk setiap agent terpilih; nama dipisahkan koma atau flag diulang. Default: `default`. Untuk tes dengan `{ agent }`, nama yang sama-sama dipilih akan digunakan jika ada; jika tidak, nama milik tes dipertahankan. Nama yang tidak dikenal menghasilkan `INVALID_CONFIG`. |
 | `--retries <n>` | Menggantikan `config.retries`; bilangan bulat 0–10. Default: nilai konfigurasi. |
 | `--workers <n>` | Menggantikan `config.workers`; bilangan bulat 1–1024. Default: nilai konfigurasi. |
 | `--fully-parallel` | Menjalankan tes dalam satu file secara paralel pada setiap target, mengesampingkan [`fullyParallel`](/reference/config#fullyparallel) di konfigurasi dan target. |
@@ -861,7 +859,7 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 | `--max-duration <ms>` | Mengganti [`maxDuration`](/reference/config#maxduration) untuk satu run; bilangan bulat 1–2147483647. Default: nilai konfigurasi. Kode keluarnya 1, bukan 130. |
 | `--repeat-each <n>` | Menjalankan setiap tes terpilih sebanyak jumlah yang ditentukan, minimal 1 kali. Default: `1`. Setiap eksekusi menjadi hasil tersendiri, dengan `repeat` dari 0 sampai `n - 1` dan `id` masing-masing. Reporter list memberi judul `(repeat #1)`, `(repeat #2)`, dan menyimpan artefaknya dalam direktori `repeat-<n>`. Tes penyiapan dijalankan sekali. Jika cache pemutaran ulang aktif, eksekusi pertama merekam dan sisanya memutar ulang; tambahkan `--no-cache` agar model dipanggil setiap kali. Ringkasan `list` menambahkan baris `Repeats` (`1 of 2 tests passed all 5 runs`) dan satu baris untuk setiap tes yang tidak lulus di semua eksekusi, dengan menyebut eksekusi yang gagal. Halaman `markdown` menampilkan rekap yang sama. |
 | `--no-cache` | Menonaktifkan cache pemutaran ulang untuk run ini, apa pun nilai `config.cache`. |
-| `--strict-cache` | Mengaktifkan `cache.strict` untuk run ini. Langkah yang rekamannya tersedia tetapi tidak lagi dapat diputar ulang akan gagal dengan `REPLAY_STALE`, bukan dialihkan ke agen. Percobaan ulang juga memutar ulang rekaman, dan run tidak pernah menulis ke cache. Lihat [Gagal jika rekaman sudah kedaluwarsa](/cache#fail-on-a-stale-recording). |
+| `--strict-cache` | Mengaktifkan `cache.strict` untuk run ini. `agent.act` tidak pernah memanggil model: rekaman yang tidak lagi dapat diputar ulang gagal dengan `REPLAY_STALE`, dan langkah tanpa rekaman yang dapat diputar ulang gagal dengan `REPLAY_MISSING`. Percobaan ulang juga memutar ulang rekaman, dan run tidak pernah menulis ke cache. Jika digunakan bersama `--no-cache`, hasilnya `INVALID_CONFIG`. Lihat [Gagal jika rekaman sudah kedaluwarsa](/cache#fail-on-a-stale-recording). |
 | `-u`, `--update-snapshots` | Menulis setiap screenshot tersimpan yang dianggap hilang atau berbeda oleh [`toHaveScreenshot`](/reference/expect#screenshot-matchers), lalu membuat matcher lulus. Tanpa flag ini, screenshot yang hilang akan ditulis dan tes gagal; di CI, screenshot hanya dilampirkan ke hasil. |
 | `-w`, `--watch` | Menjalankan tes, lalu menjalankannya kembali saat file tes atau konfigurasi berubah, atau saat tombol ditekan. Lihat [Mode pantau](#watch-mode). |
 | `--step` | Menjalankan langkah pertama, lalu menunggu tombol pada prompt sebelum setiap langkah berikutnya, atau menunggu `--step next` di shell tanpa terminal. Hanya satu worker yang dijalankan. Lihat [Mode langkah](#step-mode) dan [Perintah langkah](#step-commands). |
@@ -874,7 +872,7 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 | `--output <dir>` | Direktori hasil untuk run ini, menggantikan [`output`](/reference/config#output) konfigurasi: berisi laporan, file reporter, jejak AI, `results/`, dan `sessions/`. Default: nilai konfigurasi atau `.e2e`. Jalur diselesaikan dari root proyek dan harus berupa direktori di dalamnya, bukan root itu sendiri; direktori ini maupun direktori lain yang tidak dapat dikelola run (tercantum di halaman tersebut) menghasilkan `INVALID_CONFIG`. `results/` dibersihkan saat tes dimulai; run ulang dengan `--last-failed` mempertahankan file yang dirujuk laporan sebelumnya. |
 | `--cache-dir <dir>` | Direktori cache pemutaran ulang untuk run ini, menggantikan [`E2E_CACHE_DIR`](/reference/environment#replay-cache) dan [`cache.dir`](/reference/config#cache). Default: `E2E_CACHE_DIR`, lalu `cache.dir`, kemudian `.e2e/cache`. Jalur diselesaikan dari root proyek; `~` atau awalan `~/` menunjuk ke direktori home. Mode cache tetap mengikuti konfigurasi. Jika menggunakan `cache.store` khusus, hasilnya `INVALID_CONFIG`. |
 | `--timings <file>` | Riwayat [timing](/ci#cache-the-timings-history) yang diperbarui saat run berakhir, menggantikan `<output>/timings.json`. Jika worker lebih dari satu, file tanpa catatan waktu dijalankan lebih dahulu, lalu file lainnya dari waktu terlama. Jalur diselesaikan dari root proyek. File yang hilang atau tidak valid dianggap tidak memiliki riwayat dan bukan merupakan kesalahan. |
-| `--debug` | Menampilkan tabel waktu tiap fase dan langkah agen di stderr setelah run; lihat [Output debug](#debug-output). |
+| `--debug` | Menampilkan tabel waktu tiap fase dan langkah agent di stderr setelah run; lihat [Output debug](#debug-output). |
 | `--ai-trace` | Merekam setiap pemanggilan model ke `<output>/ai-trace.json`; lihat [Output](#output). |
 | `--trace [mode]` | Menentukan tes yang menyimpan halaman trace (`<output>/results/<test>/trace.md`): `off`, `on`, `retain-on-failure`, `on-first-retry`, atau `on-all-retries`. Default: nilai konfigurasi. `--trace off` tidak menulis trace untuk tes yang tidak menetapkan `trace` sendiri. Lihat [trace](/reference/config#trace). |
 | `--video [mode]` | Menentukan percobaan yang merekam video (WebM pada engine browser, MP4 pada engine perangkat), dengan mode yang sama seperti `--trace`. Default: nilai konfigurasi. Hanya target dengan engine yang dapat merekam video yang akan mendapatkannya; run memberi satu pemberitahuan tentang target lainnya. Lihat [video](/reference/config#video). |
@@ -899,7 +897,7 @@ dijalankan.
 - Setiap run dengan flag ini menyimpan working tree sebagai objek git tree,
   termasuk file yang belum dilacak, serta menulis `since-last-run.json` di
   [`output`](/reference/config#output): daftar setiap tes yang lulus untuk
-  tiap target dan agen, beserta tree tempat tes itu lulus. Tree tetap berada
+  tiap target dan agent, beserta tree tempat tes itu lulus. Tree tetap berada
   di penyimpanan objek repositori, tanpa referensi dan tidak pernah di-push,
   sampai dibersihkan oleh `git gc`. Isinya juga mencakup file tak terlacak
   yang tidak diabaikan git.
@@ -924,7 +922,7 @@ dijalankan.
   gagal, jika tes penyiapan yang menyimpan sesinya masih harus dijalankan,
   jika tes melewati dirinya setelah kegagalan di bawah
   [`failOnSkippedFailure`](/reference/config#failonskippedfailure), atau jika
-  proses pengumpulan tidak lagi menemukannya. Run yang berakhir dengan galat
+  proses pengumpulan tidak lagi menemukannya. Run yang berakhir dengan error
   yang tidak dibawa oleh satu tes tertentu, seperti rejection yang tidak
   ditangani, engine yang gagal disiapkan, atau laporan yang tidak dapat
   ditulis, menghapus semua tes terpilih dari catatan, baik flag ini digunakan
@@ -978,7 +976,7 @@ pada konfigurasi):
   seluruh run, sehingga tes yang semula gagal lalu lulus berstatus `flaky`.
   Riwayat menghapus tes yang dipastikan sudah tidak ada oleh proses
   pengumpulan. Run tanpa `--last-failed` menghapus file riwayat.
-- Tes diidentifikasi berdasarkan target dan agen.
+- Tes diidentifikasi berdasarkan target dan agent.
 - Tidak adanya laporan menghasilkan `NO_LAST_RUN`. Jika tidak ada tes yang
   gagal pada run sebelumnya, tidak ada tes yang dipilih: hasilnya `NO_TESTS`
   kecuali jika menggunakan `--pass-with-no-tests`.
@@ -1009,8 +1007,8 @@ dikonfigurasi dijalankan terakhir.
 ##### Output debug
 
 `--debug` menambahkan dua tabel ke stderr. Waktu setiap fase dijumlahkan
-untuk runner dan semua worker. Tabel langkah agen mencantumkan semua langkah
-agen berdasarkan urutan eksekusi: rincian waktu per fase, pemanggilan model,
+untuk runner dan semua worker. Tabel langkah agent mencantumkan semua langkah
+agent berdasarkan urutan eksekusi: rincian waktu per fase, pemanggilan model,
 token, dan biaya jika dilaporkan oleh penyedia.
 
 ```console
@@ -1034,7 +1032,7 @@ $ npx e2e run --debug
   assert "the list shows groceries"      1.2s    1.1s     88ms     0ms      1  3120/41        0% (0)       $0.0114
 ```
 
-Setiap langkah agen yang direncanakan juga menyimpan transkrip model sebagai
+Setiap langkah agent yang direncanakan juga menyimpan transkrip model sebagai
 artefak.
 
 `cached` adalah proporsi token input yang disajikan penyedia dari cache
@@ -1049,13 +1047,13 @@ mencatat nilai yang sama untuk setiap langkah
 
 | Reporter | File yang ditulis |
 | --- | --- |
-| `list` | Progres terminal, kegagalan beserta code frame, dan ringkasan run. Pada TTY, progres langsung menampilkan langkah agen saat ini, putaran model, pemanggilan tool, dan cuplikan penalaran; jika stdout bukan terminal (dialirkan lewat pipe, diarahkan ke file, atau sebagian besar CI), setiap tes ditampilkan setelah selesai. Output diakhiri dengan nama file dan baris untuk setiap tes gagal, baris pertama pesan galat, serta halaman trace jika ditulis. |
+| `list` | Progres terminal, kegagalan beserta code frame, dan ringkasan run. Pada TTY, progres langsung menampilkan langkah agent saat ini, putaran model, pemanggilan tool, dan cuplikan penalaran; jika stdout bukan terminal (dialirkan lewat pipe, diarahkan ke file, atau sebagian besar CI), setiap tes ditampilkan setelah selesai. Output diakhiri dengan nama file dan baris untuk setiap tes gagal, baris pertama pesan error, serta halaman trace jika ditulis. |
 | `dot` | Satu tanda untuk setiap hasil tes terpilih, diikuti detail kegagalan dan ringkasan run. Lihat [`dot`](/reference/reporters#dot) untuk tanda, warna, dan pemenggalan baris. Dengan `dot,json`, semua output terminal dikirim ke stderr. |
 | `line` | Satu baris progres yang diperbarui di tempat pada TTY dan dicetak untuk setiap tes yang selesai di lingkungan lain. Kegagalan dicetak saat terjadi, lalu diikuti ringkasan run. Lihat [`line`](/reference/reporters#line). Dengan `line,json`, semua output terminal dikirim ke stderr. |
 | `json` | Dokumen laporan ditulis ke stdout tanpa output lain, sehingga `e2e run --reporter json \| jq` dapat digunakan. Dokumen ini adalah `<output>/report.json`, yang dijelaskan oleh `schema/report-v1.schema.json` di dalam paket. Bentuknya hanya berubah melalui field `schemaVersion` (saat ini `report-1`). |
-| `junit` | File `junit.xml` di samping laporan. Satu `<testsuite>` untuk tiap file, dan satu `<testcase>` untuk setiap pasangan tes-target dengan nama `title > path [target]`. Galat kelas tes menjadi `<failure>`, galat lain menjadi `<error>`, sedangkan tes yang dilewati menjadi `<skipped>` dengan alasannya. Tes yang terinterupsi belum memperoleh hasil, jadi menjadi `<skipped>` dengan pesan yang diawali `interrupted:`. Tes yang dikecualikan oleh [filter tes](/filters) menjadi `<skipped>` dengan pesan yang diawali `left out by filter <name>:`; tes lain yang tidak dipilih run tidak dicantumkan. Galat tingkat run dimasukkan ke suite `run`. |
-| `markdown` | File `summary.md` di samping laporan: jumlah, biaya, galat, dan rincian kegagalan; tiap rincian menyebut halaman trace jika disimpan. Run eksplorasi menampilkan temuannya. [`@e2e-dev/github`](/github) menggunakan ringkasan ini untuk komentar pull request. |
-| `ctrf` | File `ctrf.json` di samping laporan, dalam format [Common Test Report Format](https://ctrf.io) 0.3.0: satu tes untuk tiap test case `junit` di luar suite `run`, beserta percobaan sebelumnya, langkah, dan lampirannya. Galat tingkat run masuk ke `results.errors` dan tidak pernah dihitung sebagai tes. Lihat [`ctrf`](/reference/reporters#ctrf). |
+| `junit` | File `junit.xml` di samping laporan. Satu `<testsuite>` untuk tiap file, dan satu `<testcase>` untuk setiap pasangan tes-target dengan nama `title > path [target]`. Error kelas tes menjadi `<failure>`, error lain menjadi `<error>`, sedangkan tes yang dilewati menjadi `<skipped>` dengan alasannya. Tes yang terinterupsi belum memperoleh hasil, jadi menjadi `<skipped>` dengan pesan yang diawali `interrupted:`. Tes yang dikecualikan oleh [filter tes](/filters) menjadi `<skipped>` dengan pesan yang diawali `left out by filter <name>:`; tes lain yang tidak dipilih run tidak dicantumkan. Error tingkat run dimasukkan ke suite `run`. |
+| `markdown` | File `summary.md` di samping laporan: jumlah, biaya, error, dan rincian kegagalan; tiap rincian menyebut halaman trace jika disimpan. Run eksplorasi menampilkan temuannya. [`@e2e-dev/github`](/github) menggunakan ringkasan ini untuk komentar pull request. |
+| `ctrf` | File `ctrf.json` di samping laporan, dalam format [Common Test Report Format](https://ctrf.io) 0.3.0: satu tes untuk tiap test case `junit` di luar suite `run`, beserta percobaan sebelumnya, langkah, dan lampirannya. Error tingkat run masuk ke `results.errors` dan tidak pernah dihitung sebagai tes. Lihat [`ctrf`](/reference/reporters#ctrf). |
 
 Setiap run yang mencapai tahap tes menulis file berikut di
 [direktori output](/reference/config#output) (default `.e2e`):
@@ -1066,16 +1064,16 @@ Setiap run yang mencapai tahap tes menulis file berikut di
 - file reporter di samping laporan.
 
 Run yang berhenti sebelum tes dimulai tidak menulis file tersebut dan
-membiarkan file dari run sebelumnya tetap ada. Kondisi ini mencakup galat
+membiarkan file dari run sebelumnya tetap ada. Kondisi ini mencakup error
 konfigurasi atau pengumpulan, `NO_TESTS`, `NO_LAST_RUN`,
 `UNSUPPORTED_ARTIFACT`, perintah aplikasi yang gagal dijalankan, dan
-interupsi. Pesan galat ditampilkan di terminal dan tercermin pada kode keluar.
+interupsi. Pesan error ditampilkan di terminal dan tercermin pada kode keluar.
 Jika `junit.xml`, `summary.md`, atau `ctrf.json` tidak dapat ditulis, satu
-baris pesan ditampilkan di stderr; hal itu bukan galat run.
+baris pesan ditampilkan di stderr; hal itu bukan error run.
 
-Reporter `list`, `dot`, dan `line` menampilkan galat run di bagian `Run
+Reporter `list`, `dot`, dan `line` menampilkan error run di bagian `Run
 Errors`. Jika salah satunya atau reporter [interaktif](/reference/reporters#interactive)
-lain tidak digunakan, setiap galat run ditampilkan di stderr dalam format
+lain tidak digunakan, setiap error run ditampilkan di stderr dalam format
 `CODE: message`, termasuk ketika menggunakan reporter `json`.
 
 `run.summary` dalam laporan menghitung hasil berikut:
@@ -1087,7 +1085,7 @@ lain tidak digunakan, setiap galat run ditampilkan di stderr dalam format
 - `passed`, `failed` (termasuk yang kehabisan waktu), `interrupted`, `flaky`,
   dan `skipped` menghitung hasil terpilih dan jumlahnya sama dengan `selected`.
 - `interrupted` adalah tes yang dihentikan sebelum memperoleh hasil (karena
-  sinyal, `--max-failures`, `--max-duration`, atau galat tingkat run seperti
+  sinyal, `--max-failures`, `--max-duration`, atau error tingkat run seperti
   `MODEL_UNAVAILABLE`), bukan kegagalan.
 - `executed` menghitung hasil terpilih yang menjalankan setidaknya satu
   percobaan. Anggota grup serial dihitung telah dijalankan jika salah satu
@@ -1097,7 +1095,7 @@ lain tidak digunakan, setiap galat run ditampilkan di stderr dalam format
   karena hook gagal, tes sebelumnya gagal, atau run diinterupsi tidak dihitung.
 
 Dengan `--ai-trace`, run juga menulis `<output>/ai-trace.json`, basis data
-devtools AI SDK. File ini menyimpan satu run untuk tiap langkah agen dan satu
+devtools AI SDK. File ini menyimpan satu run untuk tiap langkah agent dan satu
 entri untuk setiap komunikasi bolak-balik dengan model: prompt persis,
 definisi tool, respons, penggunaan, dan metadata penyedia. Observasi di
 dalamnya sudah disamarkan, sedangkan byte gambar dan file sebaris diganti
@@ -1363,7 +1361,7 @@ Tindakan akan meningkat pada setiap sinyal.
 
 #### `e2e explore`
 
-Run tanpa file tes. Agen menerima tujuan, merencanakan satu langkah
+Run tanpa file tes. Agent menerima tujuan, merencanakan satu langkah
 eksplorasi setiap kali, melaporkan masalah melalui tool `report_finding`,
 lalu mengakhiri run dengan penilaian. Lihat [Eksplorasi dan bug bash](/explore).
 
@@ -1393,9 +1391,9 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 | Opsi | Deskripsi |
 | --- | --- |
 | `[goal]` | Hal yang ingin dijelajahi, dalam satu kalimat. Default: `Explore the app and find bugs`. |
-| `--config <path>` | Jalur konfigurasi eksplisit, dengan galat yang sama seperti `run`. Default: konfigurasi yang ditemukan. Jika tidak ditemukan konfigurasi dan stdin serta stdout berupa terminal, wizard [`e2e init`](#e2e-init) dijalankan lebih dahulu di direktori kerja. Eksplorasi dilanjutkan jika tidak ada lagi tindakan manual: dependensi sudah terpasang, model beserta kuncinya sudah dikonfigurasi atau login sudah dilakukan, dan target web tersedia (URL yang akan dijelajahi disebutkan). Jika belum, `init` berakhir dengan daftar langkah tersisa lalu perintah `e2e explore` yang dimasukkan. Tanpa terminal, konfigurasi yang tidak ditemukan menghasilkan `CONFIG_NOT_FOUND`. |
+| `--config <path>` | Jalur konfigurasi eksplisit, dengan error yang sama seperti `run`. Default: konfigurasi yang ditemukan. Jika tidak ditemukan konfigurasi dan stdin serta stdout berupa terminal, wizard [`e2e init`](#e2e-init) dijalankan lebih dahulu di direktori kerja. Eksplorasi dilanjutkan jika tidak ada lagi tindakan manual: dependensi sudah terpasang, model beserta kuncinya sudah dikonfigurasi atau login sudah dilakukan, dan target web tersedia (URL yang akan dijelajahi disebutkan). Jika belum, `init` berakhir dengan daftar langkah tersisa lalu perintah `e2e explore` yang dimasukkan. Tanpa terminal, konfigurasi yang tidak ditemukan menghasilkan `CONFIG_NOT_FOUND`. |
 | `--target <id>` | Satu target yang akan dijelajahi. Default: target pertama dalam konfigurasi; jika ada beberapa target tanpa flag ini, target pertama dijelajahi dan hal tersebut diberitahukan di stderr. Nama yang tidak dikenal menghasilkan `UNKNOWN_TARGET`. |
-| `--agent <name>` | Agen dalam konfigurasi yang digunakan untuk eksplorasi. Default: `default`. Model, `system`, tool, dan konteks agen bawaan digunakan kembali. `StepExecutor` dengan `extend`, seperti milik `@e2e-dev/acp`, tetap berjalan dan menerima aturan eksplorasi serta `report_finding`; executor tanpa kemampuan itu digantikan oleh agen bawaan dan disertai pemberitahuan. `MODEL_UNAVAILABLE` terjadi sebelum apa pun dimulai jika agen bawaan tidak memiliki model, atau jika executor yang dipertahankan tidak memiliki `answer` dan baik executor maupun entrinya tidak memiliki `judge` atau `model` untuk merencanakan langkah. Nama yang tidak dikenal menghasilkan `INVALID_CONFIG`. |
+| `--agent <name>` | Agent dalam konfigurasi yang digunakan untuk eksplorasi. Default: `default`. Model, `system`, tool, dan konteks agent bawaan digunakan kembali. `StepExecutor` dengan `extend`, seperti milik `@e2e-dev/acp`, tetap berjalan dan menerima aturan eksplorasi serta `report_finding`; executor tanpa kemampuan itu digantikan oleh agent bawaan dan disertai pemberitahuan. `MODEL_UNAVAILABLE` terjadi sebelum apa pun dimulai jika agent bawaan tidak memiliki model, atau jika executor yang dipertahankan tidak memiliki `answer` dan baik executor maupun entrinya tidak memiliki `judge` atau `model` untuk merencanakan langkah. Nama yang tidak dikenal menghasilkan `INVALID_CONFIG`. |
 | `--session <name>` | Memulai dengan status login. Tes penyiapan dalam file tes konfigurasi yang mendeklarasikan sesi ini dijalankan lebih dahulu. Eksplorasi memulihkan data yang disimpannya, seperti tes dengan `{ session }`. Tidak ada tes lain yang dijalankan. Nama yang tidak dideklarasikan oleh tes penyiapan menghasilkan `COLLECTION_ERROR` dengan daftar nama yang dideklarasikan, sebelum proses aplikasi dimulai. Lihat [Memulai dengan status login](/explore#start-signed-in). |
 | `--changed-since <ref>` | Menjelajahi perubahan sejak merge base ref dan HEAD. Perencana membaca pesan commit dan diff yang sudah di-commit, serta judul dan deskripsi pull request pada job `pull_request` GitHub Actions atau pipeline merge request GitLab. Jika tidak ada tujuan, tujuannya adalah `Explore what this change affects and find bugs in it`, dan perencana dapat melewati perubahan yang tidak terlihat oleh pengguna; run berakhir dengan status `skipped` dan lulus. Ref kosong, diawali `-`, atau tidak dapat diukur oleh git menghasilkan `INVALID_CHANGED_SINCE`. Laporan mencatat perubahan sebagai `run.explore.change`. Lihat [Menjelajahi perubahan pada pull request](/explore#explore-a-pull-requests-change) dan [Keamanan](/reference/security#mcp-and-explore) untuk mengetahui data yang dibaca model. |
 | `--max-steps <n>` | Batas jumlah langkah eksplorasi; bilangan bulat 1–100. Default: `8`. Nilai di luar rentang membuat perintah keluar dengan kode 2. |
@@ -1403,7 +1401,7 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 | `--headed` | Meminta antarmuka terlihat jika engine mendukungnya. |
 | `--reporter <ids>` | Sama seperti pada `run`. Default: nilai konfigurasi yang sudah diselesaikan. `list` mencetak baris eksplorasi di bawah ringkasan, `json` menyertakan catatan dalam laporan, dan `markdown` menulis temuan ke `<output>/summary.md`. Log konfigurasi dikirim ke stderr dan disamarkan setelah secret konfigurasi diketahui. |
 | `--output <dir>` | Sama seperti pada `run`. Default: konfigurasi atau `.e2e`. Screenshot bukti suatu temuan menjadi artefak percobaan di `<output>/results`. |
-| `--debug` | Sama seperti pada `run`: waktu fase dan tabel langkah agen. |
+| `--debug` | Sama seperti pada `run`: waktu fase dan tabel langkah agent. |
 | `--ai-trace` | Sama seperti pada `run`. |
 | `--trace [mode]` | Sama seperti pada `run`: halaman trace eksplorasi. Default: konfigurasi. |
 | `--video [mode]` | Sama seperti pada `run`: satu video untuk seluruh eksplorasi (WebM pada engine browser, MP4 pada engine perangkat). Default: konfigurasi. Engine yang tidak dapat merekam akan menampilkan pemberitahuan. |
@@ -1428,20 +1426,20 @@ tidak merekam apa pun; pemberitahuan saat perencanaan menyarankan penggunaan
   `run` mencantumkan tes dalam file yang tidak disebutkan oleh argumen posisi.
 - Eksplorasi berjalan tanpa cache pemutaran ulang dan tanpa percobaan ulang,
   apa pun konfigurasi. Tes penyiapan `--session` berjalan seperti pada `run`,
-  menggunakan agen, cache, dan percobaan ulang dari konfigurasi.
+  menggunakan agent, cache, dan percobaan ulang dari konfigurasi.
 - `<output>/report.json` mendapat `run.explore`: tujuan, batas penggunaan,
   alasan run berakhir (`finished`, `skipped`, `step-limit`, `time`, `stuck`,
   atau `aborted`), penilaian, perubahan untuk `--changed-since` (`base` dan
   `files`), langkah, dan temuan.
 - Artefak disimpan dalam direktori yang namanya berasal dari kata-kata awal
-  tujuan dan digest tujuan, target, serta agen, misalnya
+  tujuan dan digest tujuan, target, serta agent, misalnya
   `<output>/results/explore-check-the-cart-totals-1a2b3c4d5e6f7a8b/`. Run
-  ulang dengan tujuan, target, dan agen yang sama menulis ke direktori itu.
+  ulang dengan tujuan, target, dan agent yang sama menulis ke direktori itu.
 
 ##### Step budgets
 
 Setiap langkah memiliki batasnya sendiri: 40 tindakan dan 40 pemanggilan
-model, kecuali jika agen menetapkan `maxSteps` atau `maxModelCalls` (1 hingga
+model, kecuali jika agent menetapkan `maxSteps` atau `maxModelCalls` (1 hingga
 100). Langkah yang mencapai batas tindakan atau waktu dibatasi durasinya,
 tetapi temuannya tetap dihitung. Langkah yang gagal tidak mengakhiri run.
 Tiga langkah gagal atau terblokir berturut-turut tanpa temuan baru akan
@@ -1466,7 +1464,7 @@ mengakhiri run dengan status `stuck`.
 | Tidak ada langkah yang dijalankan dan tidak ada temuan, kecuali perencana melewati perubahan | blocked | 1 |
 | Dengan `--changed-since`, perencana melewati perubahan yang tidak terlihat oleh pengguna | passed | 0 |
 | Semua langkah terblokir tanpa temuan `issue` | blocked | 1, 2, atau 3, mengikuti pemblokir pertama |
-| Galat konfigurasi, engine, atau penyedia model | error | 2 atau 3 |
+| Error konfigurasi, engine, atau penyedia model | error | 2 atau 3 |
 | Ctrl-C | | 130 |
 
 #### `e2e list`
@@ -1527,7 +1525,7 @@ dan juga mengembalikan pasangan yang dihapus.
 
 Memeriksa apakah `e2e run` dapat dimulai di sini tanpa memulai apa pun.
 Perintah memuat konfigurasi, menjalankan pemeriksaan engine untuk setiap
-target, dan menyebut model yang digunakan masing-masing agen. Tidak ada
+target, dan menyebut model yang digunakan masing-masing agent. Tidak ada
 aplikasi, sesi engine, atau worker yang dimulai; hanya server engine yang
 berjalan dalam proses terpisah yang dijalankan. Model tidak dipanggil kecuali
 jika Anda memberikan `--check-model`.
@@ -1560,18 +1558,18 @@ bunx e2e doctor --target web --headed
 | `--config <path>` | Sama seperti pada [`run`](#flags). |
 | `--target <ids>` | Hanya memeriksa target ini. Sama seperti pada [`run`](#flags). |
 | `--headed` | Memeriksa kebutuhan run headed, misalnya build Chromium lengkap alih-alih shell headless. |
-| `--check-model` | Memanggil model setiap agen sekali dengan prompt singkat dan opsi provider milik agen; judge juga dipanggil jika modelnya berbeda. Balasan yang bukan JSON yang diminta atau penolakan tetap dihitung sebagai jawaban. |
+| `--check-model` | Memanggil model setiap agent sekali dengan prompt singkat dan opsi provider milik agent; judge juga dipanggil jika modelnya berbeda. Balasan yang bukan JSON yang diminta atau penolakan tetap dihitung sebagai jawaban. |
 | `--json` | Menampilkan laporan `doctor-1` alih-alih satu baris untuk setiap pemeriksaan. |
 
 | Pemeriksaan | Status |
 | --- | --- |
 | `node` | `pass`: versi Node.js atau Bun. Pada runtime yang tidak didukung, `--json` tetap menampilkan laporan dengan status `fail` untuk `node`. |
 | `config` | `pass` beserta `path` dan `targets` (`name`, `platform`, `engine`), atau `fail` dengan kode `CONFIG_*` atau `UNKNOWN_TARGET`. Jika `config` gagal, pemeriksaan berhenti di sini. |
-| Pemeriksaan engine, dengan `target` | Hasil dari engine target, seperti `browser` pada engine web: `pass` jika sudah terpasang, `warn` jika akan diunduh pada run pertama, `fail` di Linux jika chromium atau firefox yang terpasang tidak dapat menemukan pustaka sistemnya (pesan menyebutkan pustaka tersebut dan instalasi [`--with-deps`](/reference/web#installing-browsers)), `skip` jika menggunakan browser provider atau `connect`; atau pemeriksaan agent-device engine mobile (`agent-device`, `toolchain`, `ios-runner-cache`, `device` untuk setiap perangkat yang dikonfigurasi, `target-app`) serta `app-path`, dengan hanya `device` berstatus `skip` untuk device provider. Engine yang tidak melaporkan pemeriksaan tidak menambahkan apa pun. `engine` berstatus `skip` jika engine tidak memiliki hook `doctor`, dan `fail` jika hook melempar galat, timeout, atau mengembalikan pemeriksaan yang formatnya salah. |
-| `model`, dengan `agent` | `model` dan `judge` sebagai `provider` dan `modelId`, sesuai nama yang dilaporkan instance AI SDK. Status `pass` atau `fail` untuk model dengan [`e2e login`](/subscriptions), berdasarkan login tersimpan atau variabel kunci API provider; `login` diisi jika model agen menggunakan satu login. Status `warn` untuk model Vercel AI Gateway atau OpenRouter jika variabel kuncinya belum ditetapkan (`AI_GATEWAY_API_KEY` atau `VERCEL_OIDC_TOKEN`; `OPENROUTER_API_KEY`): langkah agen yang memanggil model akan gagal dengan `MODEL_PROVIDER_FAILED`, kecuali model memperoleh kunci dengan cara lain, misalnya kunci diberikan saat pembuatan model atau proyek Vercel tertaut. Status `unknown` untuk model lain karena model mengambil kredensialnya sendiri. Dengan `--check-model`, status `pass` jika semua model menjawab; jika tidak, `fail` dengan kode galat dan pesan yang diawali `model:` atau `judge:` jika agen memiliki keduanya. Status `skip` jika agen tidak memiliki model. Status `unknown` dengan `executor` jika executor khusus membawa agennya sendiri dan tidak mendeklarasikan model atau judge; model apa pun yang dideklarasikan diperiksa seperti model agen. |
+| Pemeriksaan engine, dengan `target` | Hasil dari engine target, seperti `browser` pada engine web: `pass` jika sudah terpasang, `warn` jika akan diunduh pada run pertama, `fail` di Linux jika chromium atau firefox yang terpasang tidak dapat menemukan pustaka sistemnya (pesan menyebutkan pustaka tersebut dan instalasi [`--with-deps`](/reference/web#installing-browsers)), `skip` jika menggunakan browser provider atau `connect`; atau pemeriksaan agent-device engine mobile (`agent-device`, `toolchain`, `ios-runner-cache`, `device` untuk setiap perangkat yang dikonfigurasi, `target-app`) serta `app-path`, dengan hanya `device` berstatus `skip` untuk device provider. Engine yang tidak melaporkan pemeriksaan tidak menambahkan apa pun. `engine` berstatus `skip` jika engine tidak memiliki hook `doctor`, dan `fail` jika hook melempar error, timeout, atau mengembalikan pemeriksaan yang formatnya salah. |
+| `model`, dengan `agent` | `model` dan `judge` sebagai `provider` dan `modelId`, sesuai nama yang dilaporkan instance AI SDK. Status `pass` atau `fail` untuk model dengan [`e2e login`](/subscriptions), berdasarkan login tersimpan atau variabel kunci API provider; `login` diisi jika model agent menggunakan satu login. Status `warn` untuk model Vercel AI Gateway atau OpenRouter jika variabel kuncinya belum ditetapkan (`AI_GATEWAY_API_KEY` atau `VERCEL_OIDC_TOKEN`; `OPENROUTER_API_KEY`): langkah agent yang memanggil model akan gagal dengan `MODEL_UNAVAILABLE`, kecuali model memperoleh kunci dengan cara lain, misalnya kunci diberikan saat pembuatan model atau proyek Vercel tertaut. Status `unknown` untuk model lain karena model mengambil kredensialnya sendiri. Dengan `--check-model`, status `pass` jika semua model menjawab; jika tidak, `fail` dengan kode error dan pesan yang diawali `model:` atau `judge:` jika agent memiliki keduanya. Status `skip` jika agent tidak memiliki model. Status `unknown` dengan `executor` jika executor khusus membawa agent-nya sendiri dan tidak mendeklarasikan model atau judge; model apa pun yang dideklarasikan diperiksa seperti model agent. |
 
 Secara default, doctor mencetak satu baris untuk setiap pemeriksaan: tanda,
-ID pemeriksaan, target atau agen dalam tanda kurung siku, dan rinciannya.
+ID pemeriksaan, target atau agent dalam tanda kurung siku, dan rinciannya.
 Baris terakhir menyebutkan apakah run dapat dimulai dan jumlah peringatannya.
 
 Dengan `--json`, perintah mencetak laporan `doctor-1` ke stdout:
@@ -1739,7 +1737,7 @@ Updated the agent skill in .agents/skills/e2e/ (12 files)
   Yarn Plug'n'Play, perintah membandingkan spesifikasi di `package.json`.
 - **Registry.** Menggunakan `npm_config_registry` jika ditetapkan oleh
   pengelola paket, atau `https://registry.npmjs.org/`.
-- **Skill agen.** Setelah instalasi, salinan di `.agents/skills/e2e` atau
+- **Skill agent.** Setelah instalasi, salinan di `.agents/skills/e2e` atau
   `.claude/skills/e2e` diperbarui ke versi yang terpasang, termasuk jika
   semuanya sudah terbaru. Symlink `.claude/skills/e2e` ke salinan
   `.agents/skills` ikut diperbarui. File yang disertakan versi lama tetapi
@@ -1754,7 +1752,7 @@ Updated the agent skill in .agents/skills/e2e/ (12 files)
 | --- | --- |
 | 0 | Paket berhasil dipasang, sudah berada pada versi tujuan, atau rencana ditampilkan dengan `--dry-run`. |
 | 2 | Rentang versi, versi atau dist-tag yang tidak dikenal, tidak ada `package.json` yang mencantumkan `e2e`, `e2e` yang ditautkan, paket terkait tanpa rilis yang cocok, atau instalasi gagal. |
-| 3 | Permintaan ke registry gagal atau menerima status galat, atau metadata yang dikirim tidak dapat dibaca oleh perintah. |
+| 3 | Permintaan ke registry gagal atau menerima status error, atau metadata yang dikirim tidak dapat dibaca oleh perintah. |
 | 130 | Ctrl-C atau SIGTERM saat instalasi. `package.json` dan lockfile dikembalikan ke kondisi semula. |
 
 #### `e2e feedback`
@@ -1794,8 +1792,8 @@ bunx e2e feedback --type feature -m "Need a way to set the viewport per test" --
 | `--type <type>` | `bug`, `docs`, `feature`, atau `other`. Default: `other`. |
 | `--task <text>` | Hal yang sedang Anda coba lakukan. |
 | `--expected <text>` | Hal yang Anda harapkan terjadi. |
-| `--actual <text>` | Hal yang terjadi, beserta pesan galatnya. |
-| `--error-code <code>` | Kode galat e2e terkait, seperti `LOCATOR_AMBIGUOUS`. |
+| `--actual <text>` | Hal yang terjadi, beserta pesan error. |
+| `--error-code <code>` | Kode error e2e terkait, seperti `LOCATOR_AMBIGUOUS`. |
 | `--repro <text>` | Untuk bug: langkah yang selalu mereproduksi masalah, tanpa konten aplikasi. |
 | `--approach <text>` | Hal yang sudah dicoba, termasuk solusi sementara. |
 | `--command <text>` | Perintah atau API e2e yang terkait. |
@@ -1900,7 +1898,7 @@ workflow dan percobaan yang sama. Laporan tidak memiliki ID run workflow
 bersama. `report-with-reruns.json` yang cocok lebih diutamakan daripada
 `report.json`. Perintah memeriksa indeks dan jumlah shard, proyek, versi
 runner, commit yang tercatat, target dan lingkungannya, serta pemilihan tes
-dan agen. Shard baru yang memiliki tes untuk dijalankan harus menggunakan
+dan agent. Shard baru yang memiliki tes untuk dijalankan harus menggunakan
 jumlah pengulangan yang sama. Shard tanpa commit tercatat dapat digabungkan
 dengan shard lain yang memiliki commit sama. Digest konfigurasi atau metadata
 engine yang berbeda menimbulkan peringatan. Shard dengan konfigurasi yang
@@ -1980,15 +1978,15 @@ bunx e2e report --output out
 | ---: | --- |
 | 0 | Semua tes terpilih lulus, berstatus flaky, atau dilewati secara eksplisit |
 | 1 | Tes atau penyiapan gagal pada hasil akhir, atau tes timeout |
-| 2 | Galat CLI, konfigurasi, pengumpulan, dependensi, kredensial, konfigurasi model, atau kebijakan |
+| 2 | Error CLI, konfigurasi, pengumpulan, dependensi, kredensial, konfigurasi model, atau kebijakan |
 | 3 | Kegagalan infrastruktur engine, proses aplikasi, penyedia model, artefak, atau pembersihan; `e2e feedback` gagal dikirim; `e2e upgrade` tidak dapat mengakses registry |
-| 4 | Invarian internal runner atau galat runner yang tidak ditangani |
+| 4 | Invarian internal runner atau error runner yang tidak ditangani |
 | 130 | Diinterupsi oleh pengguna atau sinyal CI, tombol `q` pada prompt `--step` atau `screen.pause()`, atau `e2e run --step stop` |
 
 - Prioritas untuk run campuran adalah `130 > 4 > 3 > 2 > 1 > 0`. Laporan
   mempertahankan setiap hasil; prioritas hanya memengaruhi kode keluar proses.
 - Kegagalan saat mengurai argumen keluar dengan kode 2 dan satu baris pesan
-  galat di stderr.
+  error di stderr.
 
 ## Diagnostik
 
