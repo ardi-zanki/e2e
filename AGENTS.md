@@ -362,7 +362,7 @@ the way a user would.
   Both suites run in CI on an iOS simulator and an Android emulator
   (`.github/workflows/mobile.yml`; the Expo build is cached per native
   fingerprint and its JS repacked on a hit); the agentic one replays
-  committed recordings and calls the model for a step with none, see
+  committed recordings, see
   "Committed recordings" under Gotchas. Scenario files are copies: keep
   diffs against the source minimal, and name no company a scenario was
   distilled from.
@@ -472,9 +472,7 @@ the way a user would.
   e2e-inc/e2e page; `npx skills update` drops that line, so add it back.
 - `plugins/e2e/` — one package of skills for Codex, Claude Code, Cursor, and
   Devin, and the e2e MCP server (`mcp.json`, `npx -y e2e@<version> mcp`) for
-  all of them but Claude Code; Grok Build reads the Claude files. There is no
-  `.mcp.json`: Claude Code loads one from a plugin's root without being told,
-  and `pnpm plugins:check` fails when it appears. The root
+  all of them; Grok Build reads the Claude files. The root
   `.agents/plugins/marketplace.json`, `.claude-plugin/marketplace.json`, and
   `.cursor-plugin/marketplace.json` all point here. Edit skill Markdown in
   `skills/`, then run `pnpm plugins:sync`; `pnpm plugins:check` checks the
@@ -483,8 +481,8 @@ the way a user would.
   runner's (`version-packages` syncs it, so plugin
   installs update once per release; it does the same for
   `packages/e2e/server.json`, the MCP Registry entry). The Codex manifest's other fields
-  (its `mcpServers` path, `./mcp.json`, reaches the Cursor manifest too, and
-  the sync drops it from Claude's), assets, README, and
+  (its `mcpServers` path, `./mcp.json`, reaches the Claude and Cursor
+  manifests too), assets, README, and
   per-skill `agents/openai.yaml` are maintained in the plugin. Keep the
   package self-contained and leave the repository's development MCP
   configuration outside it. Example skills use `SKILL.example.md` so clients
@@ -840,9 +838,10 @@ trees, on both platforms, without a device.
   cache (`apps/web-benchmark/.e2e/cache/`,
   `apps/mobile-benchmark/.e2e/cache/`; their `.gitignore`s leave it
   tracked, the testbed's ignores its own, since fixture-app recordings are
-  worth nothing to anyone). CI replays the entries read-only and calls the
-  model for a step with no recording, so those suites gate a pull request at
-  deterministic speed and cost. On a pull request they run for this
+  worth nothing to anyone). CI replays the entries read-only, so those
+  suites gate a pull request at deterministic speed and cost; a lenient run
+  (iOS, the `live` passes below) calls the model for a step with no
+  recording. On a pull request they run for this
   repository's branches only, since a fork's has no key; the merge queue runs
   them, with the key, for every queued pull request the change reaches.
   Re-record with the package's `test:agent` and commit the changed entries in
@@ -855,8 +854,14 @@ trees, on both platforms, without a device.
   (`cache/rekeyed.ts`). Only entries whose `recordedFor` names the whole step
   (params digest, occurrence, agent) count; a lenient `read-write` replay
   completes an older one. Such a change re-records every entry and deletes the
-  old ones in the same pull request. A step that was never recorded still runs
-  live. A strict run replays on retries too and never writes or deletes an
+  old ones in the same pull request. Strict spends no model call on `act`: a
+  step with no recording, a `gap` or `truncated` one, an unreadable store,
+  or an executor with `cache: 'off'` fails with `REPLAY_MISSING`, so a new
+  `agent.act` scenario lands with its recording. `--strict-cache` with the
+  cache off is `INVALID_CONFIG`. A test whose act cannot replay whole carries the `live` tag:
+  the strict pass leaves it out (`--exclude-tag live`) and a second pass
+  runs those tests alone with the model (`--tag live`). Judgments (`assert`, `waitFor`, `extract`) still call their
+  model. A strict run replays on retries too and never writes or deletes an
   entry, whatever the mode.
   The web benchmark's entries are in. The mobile benchmark's iOS and Android
   entries are recorded on a Mac; Android replays with `--strict-cache`, iOS
