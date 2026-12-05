@@ -238,10 +238,20 @@ customExecutorObservation.keyboardVisible satisfies boolean | undefined;
 // @ts-expect-error telemetry is a boolean
 ({ targets, telemetry: 'off' }) satisfies E2EConfig;
 ({ targets: [{ engine, fullyParallel: false }], fullyParallel: true }) satisfies E2EConfig;
+({ targets, snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}{ext}' }) satisfies E2EConfig;
 ({ targets, toPass: { timeout: 200, intervals: [10, 20] } }) satisfies E2EConfig;
 // @ts-expect-error Only timeout and intervals are valid in toPass config.
 ({ targets, toPass: { timeout: 200, interval: 10 } }) satisfies E2EConfig;
+({ targets, expect: { timeout: 250, toPass: { timeout: 200, intervals: [10, 20] } } }) satisfies E2EConfig;
+// @ts-expect-error The deadline under expect is timeout.
+({ targets, expect: { assertionTimeout: 250 } }) satisfies E2EConfig;
+({ targets, expect: { toHaveScreenshot: { threshold: 0.1, maxDiffPixels: 10, maxDiffPixelRatio: 0.01 } } }) satisfies E2EConfig;
+// @ts-expect-error Only the tolerance options are valid in expect.toHaveScreenshot config.
+({ targets, expect: { toHaveScreenshot: { mask: [] } } }) satisfies E2EConfig;
 ({ targets, cache: { mode: 'read-only', store: remoteStore, dir: 'shared-cache' } }) satisfies E2EConfig;
+// @ts-expect-error ignoreSnapshots is a boolean.
+({ targets, ignoreSnapshots: 'linux' }) satisfies E2EConfig;
+({ targets, ignoreSnapshots: process.platform !== 'linux' }) satisfies E2EConfig;
 // @ts-expect-error every target names the engine that drives it
 ({ targets: [{ name: 'api' }] }) satisfies E2EConfig;
 // @ts-expect-error a target's platform is its engine's; the target declares none
@@ -543,6 +553,7 @@ executorContext.attempt.titlePath satisfies readonly string[];
 'hover' satisfies ExecutorVerb;
 'drag' satisfies ExecutorVerb;
 'dragAt' satisfies ExecutorVerb;
+'swipeAt' satisfies ExecutorVerb;
 'upload' satisfies ExecutorVerb;
 'back' satisfies ExecutorVerb;
 // @ts-expect-error a verb is one of the action grammar's names
@@ -796,6 +807,11 @@ test.describe.configure({ mode: 'parallel' });
 // @ts-expect-error requires was removed; platforms scopes a test to targets
 test('scoped', { requires: ['browser'] }, async () => {});
 test('scoped', { platforms: ['web'] }, async () => {});
+test('scoped to named targets', { targets: ['chromium'] }, async () => {});
+test.describe('scoped to named targets', { targets: ['chromium'] }, () => {});
+test.setup('scoped setup', { sessions: ['member'], targets: ['chromium'] }, async () => {});
+// @ts-expect-error targets is a list of target names
+test('scoped', { targets: 'chromium' }, async () => {});
 // @ts-expect-error the registrar registers a test, it is not test.skip
 test.skipIf(true)(true, 'reason');
 // A condition of any non-Promise type passes, an unknown one included; a Promise must be awaited first.
@@ -939,6 +955,7 @@ declare const point: import('../../src/index.ts').Point;
 void (executorContext.actions.tapAt(point) satisfies Promise<PointTapResult>);
 void (executorContext.actions.hitTest(point) satisfies Promise<PointHit>);
 void (executorContext.actions.dragAt(point, point) satisfies Promise<PointDragResult>);
+void (executorContext.actions.swipeAt(point, point) satisfies Promise<PointDragResult>);
 // @ts-expect-error a point drag names both ends
 void executorContext.actions.dragAt(point);
 void screen.tapAt(point, { timeout: 1_000 });
@@ -1017,7 +1034,7 @@ await agent.act('tap and drag the pin', { onAction: event => {
   // @ts-expect-error details exist only once `action` is narrowed
   event.point;
   if (event.action === 'tapAt' || event.action === 'hoverAt') event.point satisfies { readonly x: number; readonly y: number };
-  if (event.action === 'dragAt') {
+  if (event.action === 'dragAt' || event.action === 'swipeAt') {
     event.from satisfies { readonly x: number; readonly y: number };
     event.to satisfies { readonly x: number; readonly y: number };
     // @ts-expect-error hook coordinates are read-only
@@ -1294,6 +1311,10 @@ configTest.skipIf(false)('runs on ios after skipIf', { platforms: ['ios'] }, asy
   await app.open('/');
   await handset.closeApp();
 });
+// A targets option keeps every target's fixture types, and narrows with platforms beside it.
+configTest('runs on a named target', { targets: ['phone'], platforms: ['ios'] }, async ({ handset }) => { await handset.closeApp(); });
+// @ts-expect-error targets alone does not narrow the fixtures
+configTest('runs on a named target', { targets: ['phone'] }, async ({ handset }) => { await handset.closeApp(); });
 const options: TestOptions = { platforms: ['ios'] };
 // @ts-expect-error options typed as TestOptions keep every target
 configTest('takes options', options, async ({ handset }) => { await handset.closeApp(); });
@@ -1711,6 +1732,11 @@ declare const brain: StepExecutor;
 ({ targets, agents: { default: { executor: brain, model, judge: model, context: 'Plans are called tiers.', maxModelCalls: 10 } } }) satisfies E2EConfig;
 // An executor that declares vision receives the assert option as step.vision.
 ({ name: 'seeing', vision: true, runStep: async (ctx) => ({ status: 'passed', summary: ctx.step.vision === 'only' ? 'pixels' : 'tree' }) }) satisfies StepExecutor;
+// An act call takes tools for itself, and an executor that declares tools receives them as step.tools.
+await agent.act('seed the cart', { tools: { seedCart, skipped: undefined } });
+// @ts-expect-error a tool comes from defineTool
+await agent.act('seed the cart', { tools: { seedCart: () => 'seeded' } });
+({ name: 'tooled', tools: true, runStep: async (ctx) => ({ status: 'passed', summary: String(ctx.step.tools?.['seedCart']?.annotations.mutates) }) }) satisfies StepExecutor;
 // An executor may answer judgment questions on its own model, and take an extension.
 ({
   name: 'answering',
