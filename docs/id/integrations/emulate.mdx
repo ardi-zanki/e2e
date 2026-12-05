@@ -37,7 +37,7 @@ dibutuhkan tes, seperti `url`-nya:
 <Tabs dropdown label="Service">
   <Tab title="Resend">
 
-Meniru pengiriman email, domain, kunci API, audiens, dan kontak, serta
+Meniru pengiriman email, domain, API key, audiens, dan kontak, serta
 menyimpan semua email yang dikirim di inbox.
 
 ```ts title="services/resend.ts"
@@ -680,7 +680,7 @@ test('sending feedback posts it to #feedback', async ({ app, screen, services })
 ```
 
   </Tab>
-  <Tab title="AI providers">
+  <Tab title="Provider AI">
 
 Ringkas artikel, lalu periksa apakah halaman menampilkan balasan dari aturan
 seed:
@@ -704,10 +704,10 @@ test("summarizing an article shows the model's reply", async ({ app, screen }) =
 ## Selanjutnya
 
 <CardGroup cols={2}>
-  <Card title="Services" icon="server" href="/services">
+  <Card title="Service" icon="server" href="/services">
     Mulai dependensi aplikasi sebelum aplikasi berjalan, lalu gunakan di tes.
   </Card>
-  <Card title="Config reference" icon="code" href="/reference/config#services">
+  <Card title="Referensi konfigurasi" icon="code" href="/reference/config#services">
     Key `services` dan fungsi `env`.
   </Card>
 </CardGroup>

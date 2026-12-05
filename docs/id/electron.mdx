@@ -286,7 +286,9 @@ terakhirnya yang membukanya.
 
 `setInputFiles` melampirkan file berdasarkan jalur, diselesaikan dari root
 proyek, atau dari memori. Panggil pada `<input>` file atau pada tombol yang
-membuka pemilih file, dan berikan `[]` untuk mengosongkan input:
+membuka pemilih file, dan berikan `[]` untuk mengosongkan input. Input dengan
+`webkitdirectory` menerima satu direktori, bukan file satu per satu, lalu
+mengambil file-file di dalamnya:
 
 ```ts
 await screen.getByTestId('attachment').setInputFiles('fixtures/report.csv');

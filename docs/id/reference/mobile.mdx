@@ -89,7 +89,7 @@ lihat [Aplikasi yang diuji](#the-app-under-test).
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
 | [`settle`](#settle) | `number \| false` | `150` |
 | [`transition`](#transition) | `number` | `500` |
-| [`videoTouches`](#videotouches) | `boolean` | `true` |
+| [`videoTouches`](#videotouches) | `boolean` | `false` |
 
 Setiap nilai opsional juga menerima `undefined`, sehingga nilai yang dibaca
 langsung dari `process.env` tidak memerlukan conditional spread.
@@ -250,10 +250,13 @@ readonly videoTouches?: boolean | undefined;
 mobile({ platform: 'ios', videoTouches: true }); // default: false
 ```
 
-Apakah rekaman video menggambar indikator sentuh agent-device di tempat tes
-mengetuk. `false` merekam layar polos dan melewati proses yang menggambar
-indikator setelah rekaman berhenti. Pada daemon cloud seperti milik Expo
-Simulators, proses itu dapat melebihi `cleanupTimeout` percobaan.
+Apakah video yang direkam engine melalui agent-device menggambar indikator
+sentuh di tempat tes mengetuk. `true` menambahkan tahap untuk menggambar
+indikator saat perekaman dihentikan. Tahap ini berjalan pada setiap percobaan
+yang merekam video dengan cara ini, termasuk percobaan yang videonya kemudian
+dibuang oleh [`retain-on-failure`](/reference/config#video), dan dihitung dalam
+`cleanupTimeout`. Perekaman milik provider perangkat tidak terpengaruh oleh
+opsi ini.
 
 #### Aplikasi yang diuji
 
@@ -1171,7 +1174,6 @@ tools: mobileTools(iphone, pixel),
 | Tool | Replay | Tujuan |
 | --- | --- | --- |
 | `open_app` | gap | Membawa aplikasi ke latar depan berdasarkan id, opsional diluncurkan ulang. Tanpa id, kembali ke aplikasi target. Tautan ditolak, seperti pada `device.openApp`. |
-| `swipe` | gap | Swipe bebas di antara dua titik dalam piksel logis. |
 | `alert` | gap | Menerima atau menolak alert sistem; utamakan tombol yang tercantum, yang ketukannya diputar ulang. |
 
 `tvTools(...engines)` menambahkan remote TV untuk engine yang menggerakkan

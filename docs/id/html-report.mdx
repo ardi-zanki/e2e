@@ -1,6 +1,6 @@
 ---
 title: Laporan HTML
-description: "Gunakan reporter HTML e2e untuk melihat error, langkah, screenshot, dan video setiap tes dalam satu halaman per run, lalu bagikan dari CI."
+description: "Gunakan reporter HTML e2e untuk melihat error, langkah, screenshot, dan video setiap tes dalam satu halaman per eksekusi, lalu bagikan dari CI."
 keywords: [report, html, reporter, artifacts, video]
 ---
 
@@ -9,7 +9,7 @@ berdasarkan file, beserta percobaan, error, langkah, screenshot, dan videonya.
 Laporan dapat dibuka langsung dari disk tanpa server, jadi Anda bisa
 menyimpannya sebagai artefak CI dan membukanya nanti.
 
-![Halaman run pada laporan HTML e2e: lima tes dikelompokkan berdasarkan file, tiga lulus, satu tidak stabil, dan satu gagal.](/images/html-report/run.png)
+![Halaman eksekusi pada laporan HTML e2e: lima tes dikelompokkan berdasarkan file, tiga lulus, satu tidak stabil, dan satu gagal.](/images/html-report/run.png)
 
 ## Tambahkan reporter
 
@@ -89,8 +89,8 @@ Pilih tes untuk membuka halamannya.
 - **Percobaan.** Tes yang diulang memiliki tab untuk setiap percobaan, sehingga
   tes yang tidak stabil tetap menyimpan bukti dari percobaan yang gagal.
 - **Error.** Menampilkan kegagalan, hal yang diharapkan, dan tampilan aplikasi.
-  **Salin prompt** menyalin informasi untuk coding agent, termasuk langkah dan
-  lokasi halaman trace, screenshot, serta video yang tersedia.
+  Tombol **copy prompt** menyalin informasi untuk coding agent, termasuk
+  langkah dan lokasi halaman trace, screenshot, serta video yang tersedia.
 - **Video.** Setiap langkah tertaut ke bagian yang sesuai dalam rekaman.
 - **Langkah.** Buka sebuah langkah untuk melihat kode tes di sekitarnya.
 - **Saat gagal.** Screenshot dan struktur layar yang dilihat oleh langkah
@@ -136,7 +136,7 @@ media agar halaman hanya berisi teks dan berukuran kecil.
 ## Selanjutnya
 
 <CardGroup cols={2}>
-  <Card title="Debugging a run" icon="bug" href="/debugging">
+  <Card title="Debug eksekusi" icon="bug" href="/debugging">
     Halaman trace, menjalankan ulang tes dengan browser terlihat, dan menelusuri
     langkah demi langkah.
   </Card>

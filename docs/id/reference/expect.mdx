@@ -367,7 +367,7 @@ Kedua bentuk menerima [Opsi screenshot](#screenshot-options). `fullPage` dan
 
 | Properti | Nilai |
 | --- | --- |
-| Disimpan di | `<test file>-snapshots/<name>-<target>-<os>.png`; `.png` ditambahkan pada nama yang tidak memilikinya |
+| Disimpan di | `<test file>-snapshots/<name>-<target>-<os>.png`, atau di lokasi yang ditentukan oleh [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate); `.png` ditambahkan pada nama yang tidak memilikinya |
 | Tanpa nama | Jalur judul tes, huruf kecil, dan hitungan: `checkout-pays-by-card-1` |
 | Belum ada | Diambil dari dua screenshot berturut-turut yang sama dalam toleransi, lalu `ASSERTION_FAILED`. Ditulis di samping tes; di CI tanpa `--update-snapshots` hanya dilampirkan ke hasil, di `snapshots/<path in the project>` |
 | Ditulis lebih awal dalam eksekusi | Tanpa `--update-snapshots`, dan selalu untuk `.not`, tidak ada perbandingan yang lolos terhadap screenshot yang ditulis eksekusi yang sama (percobaan ulang, pengulangan, tes lain yang menamainya): `ASSERTION_FAILED` sampai eksekusi berikutnya. Dengan `--update-snapshots`, matcher positif membandingkan dan boleh menulisnya lagi |
@@ -375,6 +375,7 @@ Kedua bentuk menerima [Opsi screenshot](#screenshot-options). `fullPage` dan
 | `--update-snapshots`, `-u` | Screenshot tersimpan yang belum ada atau berbeda ditulis dari layar yang diam, dan matcher lolos |
 | `.not` | Lolos begitu layar berbeda; bila tidak ada yang tersimpan adalah `ASSERTION_FAILED` |
 | Toleransi | `maxDiffPixels` dan `maxDiffPixelRatio` keduanya diatur: yang lebih kecil menang |
+| [`ignoreSnapshots`](/reference/config#ignoresnapshots), `--ignore-snapshots` | Matcher dan `.not`-nya memeriksa argumennya lalu lolos tanpa membaca layar atau screenshot tersimpan |
 
 | Melempar | Kapan |
 | --- | --- |
@@ -392,7 +393,7 @@ Kedua bentuk menerima [Opsi screenshot](#screenshot-options). `fullPage` dan
 | `maxDiffPixelRatio` | `number` | `0` |
 | `mask` | `readonly Locator[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
-| `timeout` | `number` | `config.assertionTimeout` |
+| `timeout` | `number` | `config.expect.timeout` |
 | `fullPage` | `boolean` | `false` |
 | `clip` | `{ x, y, width, height }` | - |
 
@@ -838,7 +839,7 @@ asimetris yang digunakan. Ini adalah matcher Jest, dengan aturan Jest.
 | `expect.arrayContaining(sample)` | Array yang memuat setiap elemen `sample`, dalam urutan apa pun, masing-masing dibandingkan menurut aturan `toEqual` |
 | `expect.stringContaining(text)` | String dengan `text` sebagai substring |
 | `expect.stringMatching(text \| RegExp)` | String yang lolos uji RegExp; sampel teks dikompilasi menjadi RegExp, jadi `'a.b'` cocok dengan `'axb'` |
-| `expect.closeTo(number, digits?)` | Angka dalam jarak `10 ** -digits / 2` dari `number`; aturan `[toBeCloseTo](#tobecloseto)`, dengan `digits` bernilai 2 secara bawaan |
+| `expect.closeTo(number, digits?)` | Angka dalam jarak `10 ** -digits / 2` dari `number`; aturan [`toBeCloseTo`](#tobecloseto), dengan `digits` bernilai 2 secara bawaan |
 
 ```ts
 expect(created).toEqual({
@@ -925,7 +926,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 
 | Opsi | Tipe | Bawaan |
 | --- | --- | --- |
-| `timeout` | `number` | `config.assertionTimeout` selama percobaan atau hook, 5000 ms di luar keduanya |
+| `timeout` | `number` | `config.expect.timeout` selama percobaan atau hook, 5000 ms di luar keduanya |
 | `interval` (deprecated) | `number` | - |
 | `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
@@ -936,7 +937,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
   dibatasi oleh tenggat hook. `0` melakukan polling sampai batas itu, jadi di
   luar tes, hook, atau sesi hosted nilainya `INVALID_CONFIG`. Batas waktu
   maksimum adalah 2147483647 ms. Sesi hosted (`openHost()`) juga secara bawaan
-  memakai `config.assertionTimeout`.
+  memakai `config.expect.timeout`.
 - `interval` adalah jeda antar pembacaan dalam milidetik, angka terhingga di
   atas 0. Opsi ini deprecated: berikan `intervals: [<ms>]`. Opsi ini akan
   dihapus paling cepat 1 April 2027.
@@ -1012,8 +1013,8 @@ await expect(async () => {
 
 | Opsi | Tipe | Bawaan |
 | --- | --- | --- |
-| `timeout` | `number` | [`config.toPass.timeout`](/reference/config#topass), atau `0` |
-| `intervals` | `readonly number[]` | [`config.toPass.intervals`](/reference/config#topass), atau `[100, 250, 500, 1000]` |
+| `timeout` | `number` | [`config.expect.toPass.timeout`](/reference/config#expect-topass), atau `0` |
+| `intervals` | `readonly number[]` | [`config.expect.toPass.intervals`](/reference/config#expect-topass), atau `[100, 250, 500, 1000]` |
 
 - `timeout` adalah tenggat dalam milidetik, dari 0 sampai 2147483647. Pada `0`
   tidak ada batas waktu, dan blok dicoba ulang sampai tenggat tes atau hook.
@@ -1083,7 +1084,7 @@ teardown fixture worker, error terakhir disertakan dalam pesan batas waktu.
 
 | Properti | Nilai |
 | --- | --- |
-| Batas waktu bawaan | [`config.assertionTimeout`](/reference/config#assertiontimeout) |
+| Batas waktu bawaan | [`config.expect.timeout`](/reference/config#expect-timeout) |
 | Override | `{ timeout }` dalam milidetik, pada setiap matcher locator dan `browser` |
 | Opsi tidak dikenal | `INVALID_ARGUMENT`; lihat [Validasi opsi](#option-validation) |
 | Kode kegagalan | `ASSERTION_FAILED`, exit code 1 |

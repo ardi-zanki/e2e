@@ -14,8 +14,8 @@ di akhir eksekusi. Service juga dimulai di
 Di `defineService`, gunakan async generator untuk `start`. Mulai dependensi
 sebelum `yield`, hasilkan objek yang dibutuhkan konfigurasi dan tes, lalu
 letakkan proses pembersihan setelah `yield`. Teruskan `signal` ke semua yang
-Anda mulai atau hentikan agar proses berhenti ketika startup dibatalkan atau
-batas waktu habis.
+Anda mulai atau hentikan agar proses berhenti menunggu ketika startup
+dibatalkan atau [batas waktu](#timeouts-and-cancellation) habis.
 
 ```ts title="services/email.ts" expandable
 import { randomUUID } from 'node:crypto';
