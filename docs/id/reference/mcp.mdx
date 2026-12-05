@@ -412,6 +412,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `tap_at` jika engine menerima titik bebas | `screen.tapAt({ x, y })` dalam piksel CSS viewport, disertai komentar bahwa titik hanya berlaku selama tata letak tidak berubah |
 | `tap_at`, `hover_at`, `type_at`, `press_at`, `select_at` pada kontrol terdaftar di bawah titik | Baris kontrol tersebut, seperti untuk `tap`, `hover`, `type`, `press`, dan `select` berdasarkan ID |
 | `drag_at` di antara dua kontrol terdaftar | `dragTo(locator)` |
+| `swipe_at` | `screen.swipe({ from, to })` dalam piksel viewport, dengan komentar yang sama |
 
 Baris tidak tersedia untuk: `type` atau `press` tanpa target, `press` dengan
 `times` lebih dari 1, `scroll`, `scroll_to` teks, `dismiss_keyboard`,
@@ -443,7 +444,7 @@ Viewport yang disamarkan dalam bentuk gambar.
 
 #### Tool titik
 
-Setiap tool menerima `x` dan `y` dalam piksel screenshot terbaru.
+Setiap tool menerima `x` dan `y` dalam piksel screenshot terbaru. `drag_at` dan `swipe_at` menerima titik akhir sebagai `to_x` dan `to_y`.
 `drag_at` menerima titik tujuan sebagai `to_x` dan `to_y`.
 
 | Tool | Input | Fungsi | Dicantumkan jika engine mendeklarasikan |
@@ -451,6 +452,7 @@ Setiap tool menerima `x` dan `y` dalam piksel screenshot terbaru.
 | `tap_at` | `x`, `y` | Mengetuk titik bebas melalui `performAt` engine. Tanpa `performAt`, titik harus berada pada kontrol terdaftar yang diketuk berdasarkan ID. | `tap` atau `performAt` |
 | `hover_at` | `x`, `y` | Mengarahkan pointer dengan cara yang sama: titik bebas melalui jenis `hover` pada `performAt`, atau kontrol terdaftar di bawah titik berdasarkan ID. | aksi `hover` atau jenis pointer |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | Menyeret dari titik pertama ke titik kedua melalui jenis `dragTo` pada `performAt`. Tanpa jenis itu, titik harus berada pada dua kontrol terdaftar yang berbeda agar dapat diseret berdasarkan ID; jika tidak, pemanggilan gagal dengan `UNSUPPORTED_CAPABILITY`. | aksi `dragTo` atau jenis pointer |
+| `swipe_at` | `x`, `y`, `to_x`, `to_y` | Menggeser dari titik pertama ke titik kedua melalui jenis `swipeTo` pada `performAt`. | jenis pointer `swipeTo` tanpa `dragTo` |
 | `type_at` | `x`, `y`, `value`; `replace` pada engine dengan keyboard | Mengisi input terdaftar di bawah titik berdasarkan ID. Dengan keyboard, elemen lain diketuk untuk mendapat fokus lalu diisi pada posisi kursor, kecuali `replace` diatur. Tanpa keyboard, titik yang tidak berada pada kontrol terdaftar akan gagal. | `type` atau keyboard |
 | `press_at` | `x`, `y`, `key` | Mengirim tombol ke kontrol terdaftar di bawah titik berdasarkan ID. Dengan keyboard, elemen lain diketuk untuk mendapat fokus dan tombol dikirim melalui keyboard. | `press` atau keyboard |
 | `select_at` | `x`, `y`, `value` (label opsi yang terlihat) | Memilih opsi pada kontrol mirip select yang terdaftar di bawah titik. Jika tidak ada kontrol terdaftar di sana, pemanggilan gagal. | `select` |
@@ -502,7 +504,7 @@ input biasa saat perekaman berlangsung dapat dibaca di video.
 
 Tool proyek di `agents.default.tools` menyusul di katalog dengan namanya
 sendiri dan dibatasi pada platform target. Proyek mobile yang memberikan
-`mobileTools(...)` juga mendapatkan `open_app`, `swipe`, dan `alert`. Proyek
+`mobileTools(...)` juga mendapatkan `open_app` dan `alert`. Proyek
 yang memberikan `foldTools(...)` mendapatkan `fold` untuk perangkat lipat.
 
 | Error | Kondisi |

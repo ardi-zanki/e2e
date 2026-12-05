@@ -6,9 +6,9 @@ description: "Referensi semua variabel lingkungan yang dibaca runner e2e dan eng
 ---
 
 Variabel ini mengonfigurasi runner dan paket pihak pertama. Di dalam tabel,
-`set` berarti variabelnya tersedia, `value` berarti nilainya tidak kosong, dan
-`flag` berarti nilainya bukan kosong, `0`, atau `false`. Nilai flag tidak
-membedakan huruf besar dan kecil.
+`set` berarti variabelnya tersedia, `value` berarti nilainya bukan string
+kosong maupun string yang hanya berisi spasi, dan `flag` juga mengecualikan
+`0` serta `false`. Nilai flag tidak membedakan huruf besar dan kecil.
 
 ```bash
 export E2E_USER_ADMIN_PASSWORD="$ADMIN_PASSWORD"

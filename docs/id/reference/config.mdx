@@ -79,8 +79,7 @@ export function defineConfig<
 | [`timeout`](#timeout) | `number` | `120000` |
 | [`launchTimeout`](#launchtimeout) | `number` | `60000` |
 | [`actionTimeout`](#actiontimeout) | `number` | `30000` |
-| [`assertionTimeout`](#assertiontimeout) | `number` | `5000` |
-| [`toPass`](#topass) | `PassOptions` | [See defaults](#topass) |
+| [`expect`](#expect) | `object` | [Lihat default](#expect) |
 | [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
 | [`retries`](#retries) | `number` | `0`, `1` in CI |
 | [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
@@ -89,6 +88,7 @@ export function defineConfig<
 | [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
 | [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
 | [`output`](#output) | `string` | `'.e2e'` |
+| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | di samping file tes |
 | [`artifacts`](#artifacts) | `ArtifactsConfig` | lokal saja |
 | [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
 | [`video`](#video) | `RecordingMode` | `'off'` |
@@ -99,13 +99,15 @@ export function defineConfig<
 | [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
 | [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
 | [`telemetry`](#telemetry) | `boolean` | `true` |
+| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
 
 Deklarasi lengkap tersedia di [`E2EConfig`](#e2econfig).
 
 - Kunci yang tidak dikenal pada tingkat mana pun menghasilkan `INVALID_CONFIG`.
   Tidak ada kunci `app` tingkat teratas: setiap target mendeklarasikan
   [app yang diuji](#the-app-under-test).
-- Setiap nilai numerik harus berupa bilangan bulat aman.
+- Setiap nilai numerik harus berupa bilangan bulat aman, kecuali pecahan
+  pada [`expect.toHaveScreenshot`](#expect-tohavescreenshot).
 - Semua timeout dalam milidetik, di sini maupun pada `app.command` dan
   `agents`, paling besar 2147483647 (sekitar 24 hari). Nilai yang lebih besar
   menghasilkan `INVALID_CONFIG`.
@@ -191,27 +193,40 @@ actionTimeout: 10_000, // default: 30000
   `cleanupTimeout` dalam `afterEach` tetap membatasinya.
 - `--action-timeout <ms>` mengganti nilai ini untuk satu run.
 
-#### `assertionTimeout`
+#### `expect`
 
-Batas waktu default `expect`, dalam milidetik.
+Default matcher.
 
 ```ts
-assertionTimeout: 10_000, // default: 5000
+expect: {
+  timeout: 10_000,
+  toPass: { timeout: 10_000, intervals: [100, 250, 500] },
+  toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
+},
 ```
+
+| Opsi | Tipe | Default |
+| --- | --- | --- |
+| [`timeout`](#expect-timeout) | `number` | `5000` |
+| [`toPass`](#expect-topass) | `PassOptions` | [Lihat default](#expect-topass) |
+| [`toHaveScreenshot`](#expect-tohavescreenshot) | `object` | [Lihat default](#expect-tohavescreenshot) |
+
+Nilai yang tidak valid atau kunci yang tidak dikenal dilaporkan sebagai
+`INVALID_CONFIG` saat konfigurasi dimuat.
+
+#### `expect.timeout`
+
+Batas waktu default `expect`, dalam milidetik.
 
 - Opsi `timeout` milik matcher mengesampingkan nilai ini. `timeout: 0`
   menghapus batas waktu matcher tersebut; timeout tes atau `cleanupTimeout`
   dalam `afterEach` tetap membatasinya.
 - `--assertion-timeout <ms>` mengganti nilai ini untuk satu run.
 
-#### `toPass`
+#### `expect.toPass`
 
 Batas waktu dan jeda default untuk [mengulang blok](/reference/expect#retrying-a-block).
 Opsi pada setiap pemanggilan mengesampingkan field konfigurasi terkait.
-
-```ts
-toPass: { timeout: 10_000, intervals: [100, 250, 500] },
-```
 
 | Opsi | Tipe | Default |
 | --- | --- | --- |
@@ -223,12 +238,38 @@ toPass: { timeout: 10_000, intervals: [100, 250, 500] },
 - `intervals` adalah daftar tidak kosong berisi bilangan bulat positif dalam
   milidetik. Jeda terakhir akan diulang.
 
-Nilai yang tidak valid atau kunci yang tidak dikenal dilaporkan sebagai
-`INVALID_CONFIG` saat konfigurasi dimuat.
+Dalam `beforeAll`, `afterAll`, dan teardown fixture worker, default yang
+dikonfigurasi berlaku untuk `expect.poll` dan `toPass`. Percobaan ulang
+dibatasi oleh batas waktu hook.
 
-Dalam `beforeAll`, `afterAll`, dan teardown fixture worker, nilai default
-konfigurasi berlaku untuk `expect.poll` dan `toPass`. Percobaan ulang dibatasi
-oleh batas waktu hook.
+#### `expect.toHaveScreenshot`
+
+Toleransi default untuk setiap pemanggilan
+[`toHaveScreenshot`](/reference/expect#screenshot-matchers).
+
+| Opsi | Tipe | Default |
+| --- | --- | --- |
+| `threshold` | `number` | `0.2` |
+| `maxDiffPixels` | `number` | tidak disetel |
+| `maxDiffPixelRatio` | `number` | tidak disetel |
+
+- Tanpa anggaran, tidak boleh ada piksel yang berbeda. Jika keduanya disetel,
+  nilai yang lebih kecil berlaku.
+- `threshold` dan `maxDiffPixelRatio` berupa angka dari 0 hingga 1.
+- `maxDiffPixels` adalah bilangan bulat minimal 0.
+- `threshold` pada pemanggilan menggantikan nilai di konfigurasi. Jika
+  pemanggilan menetapkan `maxDiffPixels` atau `maxDiffPixelRatio`, kedua
+  nilai itu di konfigurasi tidak digunakan.
+
+#### `assertionTimeout`
+
+Nama lama untuk [`expect.timeout`](#expect-timeout). Opsi ini tetap berfungsi;
+mengaturnya bersama `expect.timeout` menghasilkan `INVALID_CONFIG`.
+
+#### `toPass`
+
+Nama lama untuk [`expect.toPass`](#expect-topass). Opsi ini tetap berfungsi;
+mengaturnya bersama `expect.toPass` menghasilkan `INVALID_CONFIG`.
 
 #### `cleanupTimeout`
 
@@ -353,6 +394,37 @@ ID adalah factory yang dipanggil tanpa opsi. ID yang tidak dikenal
 menghasilkan `INVALID_CONFIG`, begitu juga penggunaan dua dari `list`,
 `dot`, dan `line` secara bersamaan. Lihat [Reporter](/reference/reporters).
 
+#### `snapshotPathTemplate`
+
+Lokasi penyimpanan setiap screenshot sebagai path dari root proyek.
+
+```ts
+snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
+// default: '{testFilePath}-snapshots/{arg}-{target}-{platform}{ext}'
+```
+
+| Token | Nilai |
+| --- | --- |
+| `{testFilePath}` | File tes dari root proyek: `tests/checkout.e2e.ts` |
+| `{testFileDir}` | Direktori file: `tests` |
+| `{testFileName}` | Nama file: `checkout.e2e.ts` |
+| `{arg}` | Nama screenshot tanpa `.png`, atau nama untuk pemanggilan tanpa nama |
+| `{target}` | Nama target |
+| `{platform}` | Sistem operasi tempat e2e berjalan: `darwin`, `linux`, `win32` |
+| `{ext}` | `.png` |
+
+- Nilainya harus memuat `{arg}`, diakhiri `{ext}` atau `.png`, dan tetap di
+  dalam proyek. Path absolut, segmen `..`, token yang tidak dikenal, atau
+  karakter `< > : " | ? *` di luar token menghasilkan `INVALID_CONFIG`.
+- Tanpa token file tes, dua file tes berbagi screenshot dengan nama sama.
+- Tanpa `{target}`, semua target memakai file yang sama. Tanpa `{platform}`,
+  semua sistem operasi juga memakai file yang sama.
+- Jangan letakkan di dalam [`output`](#output), karena run akan menghapus
+  hasil di sana.
+- [`decisionFilter`](/filters) hanya menemukan screenshot tes yang berubah
+  pada path default.
+- Opsi ini tidak mengubah cache pemutaran ulang.
+
 #### `telemetry`
 
 Menonaktifkan [telemetri](/telemetry) penggunaan anonim untuk proyek ini,
@@ -374,6 +446,27 @@ telemetry: false, // default: true
 - Nilai `true` menyerahkan pilihan kepada `e2e telemetry` dan variabel
   environment.
 - Opsi ini tidak mengubah cache pemutaran ulang.
+
+#### `ignoreSnapshots`
+
+Membuat setiap [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
+lulus tanpa perbandingan, untuk mesin yang tidak memiliki screenshot
+tersimpan sendiri.
+
+```ts
+ignoreSnapshots: process.platform !== 'linux', // default: false
+```
+
+- Matcher tetap memeriksa argumennya, lalu lulus tanpa membaca layar atau
+  screenshot tersimpan. `.not` juga lulus.
+- Opsi ini tidak menulis apa pun, termasuk saat menggunakan `--update-snapshots`.
+- `--ignore-snapshots` mengaktifkannya untuk satu run. Tidak ada flag untuk
+  menonaktifkannya.
+- Cache pemutaran ulang menghitungnya sebagai lulus: rekaman `agent.act`
+  setelahnya disimpan sebagai sudah diperiksa.
+- [`--since-last-run`](/reference/cli#since-last-run) memisahkan catatan
+  run yang mengaktifkannya, sehingga run berikutnya tanpa opsi ini akan
+  menjalankan tes tersebut kembali.
 
 ### targets
 
@@ -398,10 +491,10 @@ targets: [
 | [`fullyParallel`](#fullyparallel) | `boolean` | dari konfigurasi |
 
 - `{ engine: web(), app: { url } }` merupakan target lengkap.
-- Tes yang `platforms`-nya tidak mencantumkan platform target akan dilewati
-  pada target tersebut. `test.setup` yang diperlukan tes terpilih harus
-  dapat dijalankan di sana, jika tidak pemilihan gagal dengan
-  `COLLECTION_ERROR`.
+- Tes yang `platforms`-nya tidak mencantumkan platform target, atau yang
+  `targets`-nya tidak mencantumkan nama target tersebut, akan dilewati di sana.
+  `test.setup` yang diperlukan tes terpilih harus dapat dijalankan di sana,
+  jika tidak pemilihan gagal dengan `COLLECTION_ERROR`.
 
 Deklarasi lengkap tersedia di [`Target`](#target).
 
@@ -945,9 +1038,11 @@ async put(artifact) {
 ```
 
 - Wajib ada pada setiap store.
-- `artifact.redaction` adalah label dalam laporan. Store yang hanya
-  menerbitkan artefak yang dijamin runner akan menahan artefak `incomplete`,
-  seperti video atau unduhan yang tidak ditulis ulang oleh runner.
+- `artifact.redaction` adalah label redaksi yang dicatat dalam laporan. Store
+  yang hanya menerbitkan artefak yang dijamin aman oleh runner harus
+  memeriksa label ini dan hanya menerbitkan artefak berlabel `complete`.
+  Tahan artefak berlabel `incomplete`, seperti video yang tidak disamarkan
+  atau unduhan yang tidak ditulis ulang oleh runner.
 
 #### `putLink`
 
@@ -1715,10 +1810,10 @@ cache: { strict: true }, // default: false
 - Dengan `mode: 'off'`, hasilnya `INVALID_CONFIG`. `--no-cache` tetap
   mengesampingkan konfigurasi yang mengaktifkannya.
 - `agent.assert`, `agent.waitFor`, dan `agent.extract` tetap memanggil model.
-- Strict berlaku di tempat yang menggunakan cache: `e2e explore` dan sesi
-  `e2e mcp` (kecuali [`open_session {test}`](/reference/mcp#running-a-test)).
-  Sesi `openHost` tidak menggunakan cache, sehingga `agent.act` tetap berjalan
-  langsung.
+- Strict hanya berlaku pada alur yang menggunakan cache. `e2e explore`,
+  sesi `e2e mcp` (kecuali [`open_session {test}`](/reference/mcp#running-a-test)),
+  dan sesi `openHost` tidak menggunakan cache, sehingga `agent.act` tetap
+  berjalan langsung di sana.
 - [Executor](/executors) dengan `cache: 'off'` membuat langkah `act` gagal
   dengan `REPLAY_MISSING`.
 
@@ -1929,7 +2024,14 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   timeout?: number;
   launchTimeout?: number;
   actionTimeout?: number;
+  expect?: {
+    timeout?: number;
+    toPass?: PassOptions;
+    toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
+  };
+  /** The older spelling of `expect.timeout`. */
   assertionTimeout?: number;
+  /** The older spelling of `expect.toPass`. */
   toPass?: PassOptions;
   cleanupTimeout?: number;
   retries?: number;
@@ -1941,6 +2043,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   trace?: RecordingMode;
   video?: RecordingMode;
   output?: string;
+  snapshotPathTemplate?: string;
   reporters?: readonly (BuiltinReporter | Reporter)[];
   agents?: Readonly<Record<string, AgentConfig | undefined>>;
   filters?: readonly TestFilter[];
@@ -1949,6 +2052,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   credentials?: Readonly<Record<string, CredentialConfig | undefined>>;
   secrets?: Readonly<Record<string, SecretConfig | undefined>>;
   telemetry?: boolean;
+  ignoreSnapshots?: boolean;
 }
 ```
 
@@ -2158,7 +2262,7 @@ interface TestFilterResult {
 | `TestFilterContext.configFile` | File konfigurasi yang dimuat run, relatif terhadap `changes.root` seperti `changes.files`. Bernilai `undefined` untuk objek konfigurasi atau file di luar repositori. |
 | `TestFilterContext.signal` | Dibatalkan saat run diinterupsi atau dengan `TimeoutError` setelah 5 menit. |
 | `TestFilterContext.log` | Mencetak satu baris progres. |
-| `TestFilterContext.redact` | Mengganti setiap secret bernilai tetap dan password kredensial dalam `text`, termasuk setiap rangkaian 8 karakter atau lebih secara berurutan. |
+| `TestFilterContext.redact` | Mengganti setiap secret bernilai tetap dan password kredensial dalam `text`, termasuk setiap rangkaian 8 karakter atau lebih yang berurutan dari salah satunya. |
 | `TestFilterChanges.base` | Merge base dari referensi `--changed-since` dan `HEAD`. |
 | `TestFilterChanges.root` | Path absolut root repositori, ditulis seperti di disk sama seperti `projectRoot`. |
 | `TestFilterChanges.files` | Path POSIX semua file yang berubah relatif terhadap repositori, termasuk file yang belum di-commit dan belum dilacak. Diurutkan dan tidak pernah kosong. |

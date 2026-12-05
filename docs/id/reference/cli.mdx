@@ -410,11 +410,11 @@ permissions:
   yang diimpor konfigurasi perlu Anda tambahkan sendiri, termasuk `zod` jika
   berdiri sendiri.
 - Rentang versi tersebut mengikuti versi `e2e` yang menjalankan `init`.
-  Jika `package.json` menyatakan versi `e2e` lain, misalnya versi lama yang
-  dipatok melalui `npx e2e@latest init`, `init` menyebut paket yang belum ada
-  tetapi tidak menambahkannya. Pasang dependensi lalu jalankan `e2e init`
-  milik proyek, atau tambahkan paket dengan versi yang sesuai dengan `e2e`
-  Anda.
+  Jika `package.json` menyatakan versi `e2e` lain, misalnya proyek mematok
+  versi lama sementara perintah memakai `npx e2e@latest init`, `init`
+  menyebut paket yang belum ada tetapi tidak menambahkannya. Pasang
+  dependensi lalu jalankan `e2e init` milik proyek, atau tambahkan paket
+  dengan versi yang sesuai dengan `e2e` Anda.
 - Jika konfigurasi tidak dapat di-parse, akan muncul peringatan dan paket
   yang digunakannya tidak diperiksa.
 - Pendaftaran MCP mempertahankan pengaturan tambahan pada server e2e, seperti
@@ -855,9 +855,10 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 | `--fully-parallel` | Menjalankan tes dalam satu file secara paralel pada setiap target, mengesampingkan [`fullyParallel`](/reference/config#fullyparallel) di konfigurasi dan target. |
 | `--action-timeout <ms>` | Menggantikan [`actionTimeout`](/reference/config#actiontimeout) untuk run ini; bilangan bulat 1–2147483647. Nilai lain menghasilkan kesalahan penggunaan dengan kode keluar 2. Default: nilai konfigurasi atau `30000`. Nilai `timeout` milik pemanggilan tetap diutamakan. |
 | `--assertion-timeout <ms>` | Menggantikan [`assertionTimeout`](/reference/config#assertiontimeout) untuk run ini; bilangan bulat 1–2147483647. Nilai lain menghasilkan kesalahan penggunaan dengan kode keluar 2. Default: nilai konfigurasi atau `5000`. Nilai `timeout` milik matcher tetap diutamakan. |
-| `--max-failures <n>` | Menghentikan run setelah setidaknya 1 tes gagal atau kehabisan waktu. Tes yang sedang berjalan di worker lain berakhir dengan status `interrupted`. Tes yang belum dimulai, termasuk sisa file yang tesnya mencapai batas, dilewati dengan penyebab `failure-limit` dan alasan `run stopped after 3 failures (--max-failures 3)`. Kode keluarnya 1, mengikuti kode kegagalan, bukan 130. |
+| `--max-failures <n>` | Menghentikan run setelah sejumlah tes ini (minimal 1) gagal atau kehabisan waktu. Tes yang sedang berjalan di worker lain berakhir dengan status `interrupted`. Tes yang belum dimulai, termasuk sisa file yang tesnya mencapai batas, dilewati dengan penyebab `failure-limit` dan alasan `run stopped after 3 failures (--max-failures 3)`. Kode keluarnya 1, mengikuti kode kegagalan, bukan 130. |
 | `--max-duration <ms>` | Mengganti [`maxDuration`](/reference/config#maxduration) untuk satu run; bilangan bulat 1–2147483647. Default: nilai konfigurasi. Kode keluarnya 1, bukan 130. |
 | `--repeat-each <n>` | Menjalankan setiap tes terpilih sebanyak jumlah yang ditentukan, minimal 1 kali. Default: `1`. Setiap eksekusi menjadi hasil tersendiri, dengan `repeat` dari 0 sampai `n - 1` dan `id` masing-masing. Reporter list memberi judul `(repeat #1)`, `(repeat #2)`, dan menyimpan artefaknya dalam direktori `repeat-<n>`. Tes penyiapan dijalankan sekali. Jika cache pemutaran ulang aktif, eksekusi pertama merekam dan sisanya memutar ulang; tambahkan `--no-cache` agar model dipanggil setiap kali. Ringkasan `list` menambahkan baris `Repeats` (`1 of 2 tests passed all 5 runs`) dan satu baris untuk setiap tes yang tidak lulus di semua eksekusi, dengan menyebut eksekusi yang gagal. Halaman `markdown` menampilkan rekap yang sama. |
+| `--ignore-snapshots` | Mengaktifkan [`ignoreSnapshots`](/reference/config#ignoresnapshots) untuk run ini: semua [`toHaveScreenshot`](/reference/expect#screenshot-matchers) lulus tanpa perbandingan, dan tidak ada screenshot yang ditulis. |
 | `--no-cache` | Menonaktifkan cache pemutaran ulang untuk run ini, apa pun nilai `config.cache`. |
 | `--strict-cache` | Mengaktifkan `cache.strict` untuk run ini. `agent.act` tidak pernah memanggil model: rekaman yang tidak lagi dapat diputar ulang gagal dengan `REPLAY_STALE`, dan langkah tanpa rekaman yang dapat diputar ulang gagal dengan `REPLAY_MISSING`. Percobaan ulang juga memutar ulang rekaman, dan run tidak pernah menulis ke cache. Jika digunakan bersama `--no-cache`, hasilnya `INVALID_CONFIG`. Lihat [Gagal jika rekaman sudah kedaluwarsa](/cache#fail-on-a-stale-recording). |
 | `-u`, `--update-snapshots` | Menulis setiap screenshot tersimpan yang dianggap hilang atau berbeda oleh [`toHaveScreenshot`](/reference/expect#screenshot-matchers), lalu membuat matcher lulus. Tanpa flag ini, screenshot yang hilang akan ditulis dan tes gagal; di CI, screenshot hanya dilampirkan ke hasil. |
@@ -928,7 +929,10 @@ dijalankan.
   ditulis, menghapus semua tes terpilih dari catatan, baik flag ini digunakan
   maupun tidak. Run yang dihentikan oleh `--max-duration` mempertahankan tes
   yang telah lulus sebelumnya. Run tanpa flag ini tidak menambahkan apa pun
-  ke catatan, dan menghapus tes yang gagal atau belum sempat dijalankan.
+  ke catatan, dan menghapus tes yang gagal atau belum sempat dijalankan. Run
+  dengan [`ignoreSnapshots`](/reference/config#ignoresnapshots) aktif
+  menyimpan catatan terpisah, sehingga tes yang lulus tetap dijalankan pada
+  run berikutnya yang membandingkan screenshot.
 - Tes yang tidak dipilih oleh run, misalnya oleh `--grep`, argumen posisi,
   `--target`, atau `--last-failed`, mempertahankan tree-nya. Run berikutnya
   tetap menjalankannya jika ada perubahan file sejak saat itu.
@@ -953,11 +957,12 @@ pada konfigurasi):
 - Tes yang dilewati karena penyiapan, tes sebelumnya dalam grup serial, hook,
   atau worker gagal, atau karena `--max-failures` maupun `--max-duration`
   menghentikan run terlebih dahulu.
-- Setiap tes yang dipilih oleh `beforeAll` atau `afterAll` gagal di dalam
-  `describe` atau file-nya pada target tersebut; untuk penyiapan, tes yang
+- Setiap tes dalam cakupan `describe` atau file tempat `beforeAll` atau
+  `afterAll` gagal, pada target tersebut; untuk tes penyiapan, tes yang
   menggunakan sesinya. Run ulang yang menjalankan kembali hook tersebut akan
-  melaporkannya lagi jika masih gagal. Run ulang yang menjalankan tes mana pun
-  dalam cakupan hook tanpa kegagalan akan menyelesaikan masalah tersebut.
+  melaporkannya lagi jika hook masih gagal. Run ulang yang menjalankan tes
+  mana pun dalam cakupan hook tanpa kegagalan hook akan menyelesaikan catatan
+  kegagalan tersebut.
 - Tes yang tidak disertakan dalam run ulang oleh filter lain (`--grep`,
   `--tag`, `--target`, `--agent`, atau argumen posisi) tetap tercatat sebagai
   tes yang harus dijalankan. Laporan run ulang membawa hasil terakhir tes
@@ -1395,7 +1400,7 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 | `--target <id>` | Satu target yang akan dijelajahi. Default: target pertama dalam konfigurasi; jika ada beberapa target tanpa flag ini, target pertama dijelajahi dan hal tersebut diberitahukan di stderr. Nama yang tidak dikenal menghasilkan `UNKNOWN_TARGET`. |
 | `--agent <name>` | Agent dalam konfigurasi yang digunakan untuk eksplorasi. Default: `default`. Model, `system`, tool, dan konteks agent bawaan digunakan kembali. `StepExecutor` dengan `extend`, seperti milik `@e2e-dev/acp`, tetap berjalan dan menerima aturan eksplorasi serta `report_finding`; executor tanpa kemampuan itu digantikan oleh agent bawaan dan disertai pemberitahuan. `MODEL_UNAVAILABLE` terjadi sebelum apa pun dimulai jika agent bawaan tidak memiliki model, atau jika executor yang dipertahankan tidak memiliki `answer` dan baik executor maupun entrinya tidak memiliki `judge` atau `model` untuk merencanakan langkah. Nama yang tidak dikenal menghasilkan `INVALID_CONFIG`. |
 | `--session <name>` | Memulai dengan status login. Tes penyiapan dalam file tes konfigurasi yang mendeklarasikan sesi ini dijalankan lebih dahulu. Eksplorasi memulihkan data yang disimpannya, seperti tes dengan `{ session }`. Tidak ada tes lain yang dijalankan. Nama yang tidak dideklarasikan oleh tes penyiapan menghasilkan `COLLECTION_ERROR` dengan daftar nama yang dideklarasikan, sebelum proses aplikasi dimulai. Lihat [Memulai dengan status login](/explore#start-signed-in). |
-| `--changed-since <ref>` | Menjelajahi perubahan sejak merge base ref dan HEAD. Perencana membaca pesan commit dan diff yang sudah di-commit, serta judul dan deskripsi pull request pada job `pull_request` GitHub Actions atau pipeline merge request GitLab. Jika tidak ada tujuan, tujuannya adalah `Explore what this change affects and find bugs in it`, dan perencana dapat melewati perubahan yang tidak terlihat oleh pengguna; run berakhir dengan status `skipped` dan lulus. Ref kosong, diawali `-`, atau tidak dapat diukur oleh git menghasilkan `INVALID_CHANGED_SINCE`. Laporan mencatat perubahan sebagai `run.explore.change`. Lihat [Menjelajahi perubahan pada pull request](/explore#explore-a-pull-requests-change) dan [Keamanan](/reference/security#mcp-and-explore) untuk mengetahui data yang dibaca model. |
+| `--changed-since <ref>` | Menjelajahi perubahan sejak merge base ref dan HEAD. Perencana membaca pesan commit dan diff yang sudah di-commit, serta judul dan deskripsi pull request pada job `pull_request` GitHub Actions atau pipeline merge request GitLab. Jika tidak ada tujuan, tujuannya adalah `Explore what this change affects and find bugs in it`, dan perencana dapat melewati perubahan yang tidak terlihat oleh pengguna; laporan mencatat `run.explore.ended` sebagai `skipped`, tetapi run tetap lulus. Ref kosong, diawali `-`, atau tidak dapat diukur oleh git menghasilkan `INVALID_CHANGED_SINCE`. Laporan mencatat perubahan sebagai `run.explore.change`. Lihat [Menjelajahi perubahan pada pull request](/explore#explore-a-pull-requests-change) dan [Keamanan](/reference/security#mcp-and-explore) untuk mengetahui data yang dibaca model. |
 | `--max-steps <n>` | Batas jumlah langkah eksplorasi; bilangan bulat 1–100. Default: `8`. Nilai di luar rentang membuat perintah keluar dengan kode 2. |
 | `--timeout <ms>` | Batas waktu aktual run; bilangan bulat 180000–7200000. Default: `600000`. Menit terakhir disediakan untuk penilaian akhir. Nilai di luar rentang membuat perintah keluar dengan kode 2. |
 | `--headed` | Meminta antarmuka terlihat jika engine mendukungnya. |
@@ -1565,7 +1570,7 @@ bunx e2e doctor --target web --headed
 | --- | --- |
 | `node` | `pass`: versi Node.js atau Bun. Pada runtime yang tidak didukung, `--json` tetap menampilkan laporan dengan status `fail` untuk `node`. |
 | `config` | `pass` beserta `path` dan `targets` (`name`, `platform`, `engine`), atau `fail` dengan kode `CONFIG_*` atau `UNKNOWN_TARGET`. Jika `config` gagal, pemeriksaan berhenti di sini. |
-| Pemeriksaan engine, dengan `target` | Hasil dari engine target, seperti `browser` pada engine web: `pass` jika sudah terpasang, `warn` jika akan diunduh pada run pertama, `fail` di Linux jika chromium atau firefox yang terpasang tidak dapat menemukan pustaka sistemnya (pesan menyebutkan pustaka tersebut dan instalasi [`--with-deps`](/reference/web#installing-browsers)), `skip` jika menggunakan browser provider atau `connect`; atau pemeriksaan agent-device engine mobile (`agent-device`, `toolchain`, `ios-runner-cache`, `device` untuk setiap perangkat yang dikonfigurasi, `target-app`) serta `app-path`, dengan hanya `device` berstatus `skip` untuk device provider. Engine yang tidak melaporkan pemeriksaan tidak menambahkan apa pun. `engine` berstatus `skip` jika engine tidak memiliki hook `doctor`, dan `fail` jika hook melempar error, timeout, atau mengembalikan pemeriksaan yang formatnya salah. |
+| Pemeriksaan engine, dengan `target` | Hasil dari engine target, seperti `browser` pada engine web: `pass` jika sudah terpasang, `warn` jika akan diunduh pada run pertama, `fail` di Linux jika chromium atau firefox yang terpasang tidak dapat menemukan pustaka sistemnya (pesan menyebutkan pustaka tersebut dan instalasi [`--with-deps`](/reference/web#installing-browsers)), `skip` jika menggunakan browser provider atau `connect`; atau pemeriksaan agent-device engine mobile (`agent-device`, `toolchain`, `ios-runner-cache`, `device` untuk setiap perangkat yang dikonfigurasi, `target-app`) serta `app-path`, dengan hanya `device` berstatus `skip` untuk device provider. Di iOS, `app-path` juga membaca `Info.plist` dalam bundle `.app` dan gagal jika itu build perangkat sementara target menjalankan simulator (platform `*Simulator` apa pun, termasuk tvOS dan visionOS; pesan menyebut SDK yang harus digunakan untuk build), atau jika `CFBundleIdentifier`, nama tampilan, dan nama bundle semuanya berbeda dari `app.bundleId`. Engine yang tidak melaporkan pemeriksaan tidak menambahkan apa pun. `engine` berstatus `skip` jika engine tidak memiliki hook `doctor`, dan `fail` jika hook melempar error, timeout, atau mengembalikan pemeriksaan yang formatnya salah. |
 | `model`, dengan `agent` | `model` dan `judge` sebagai `provider` dan `modelId`, sesuai nama yang dilaporkan instance AI SDK. Status `pass` atau `fail` untuk model dengan [`e2e login`](/subscriptions), berdasarkan login tersimpan atau variabel kunci API provider; `login` diisi jika model agent menggunakan satu login. Status `warn` untuk model Vercel AI Gateway atau OpenRouter jika variabel kuncinya belum ditetapkan (`AI_GATEWAY_API_KEY` atau `VERCEL_OIDC_TOKEN`; `OPENROUTER_API_KEY`): langkah agent yang memanggil model akan gagal dengan `MODEL_UNAVAILABLE`, kecuali model memperoleh kunci dengan cara lain, misalnya kunci diberikan saat pembuatan model atau proyek Vercel tertaut. Status `unknown` untuk model lain karena model mengambil kredensialnya sendiri. Dengan `--check-model`, status `pass` jika semua model menjawab; jika tidak, `fail` dengan kode error dan pesan yang diawali `model:` atau `judge:` jika agent memiliki keduanya. Status `skip` jika agent tidak memiliki model. Status `unknown` dengan `executor` jika executor khusus membawa agent-nya sendiri dan tidak mendeklarasikan model atau judge; model apa pun yang dideklarasikan diperiksa seperti model agent. |
 
 Secara default, doctor mencetak satu baris untuk setiap pemeriksaan: tanda,
@@ -1639,8 +1644,9 @@ tests/signup.e2e.ts::signs%20up  web     9ab7715ce004  3d   7 (truncated)
 - File yang tidak pernah ditulis oleh runner dibiarkan.
 
 <Note>
-Perintah-perintah ini hanya membaca penyimpanan file. Jika menggunakan
-`cache.store` khusus, perintah keluar dengan kode 2 dan menjelaskan alasannya.
+Perintah-perintah ini hanya mendukung penyimpanan berbasis file. Jika
+`cache.store` menggunakan penyimpanan khusus, perintah keluar dengan kode 2
+dan menjelaskan alasannya.
 </Note>
 
 #### `e2e upgrade`
