@@ -421,9 +421,9 @@ pernah sampai ke model.
 
 Engine mobile mendeklarasikan `hover`, `doubleTap`, `longPress`, `check`,
 `uncheck`, `dragTo`, dan `session.back`. Jadi perangkat menawarkan `hover`,
-`double_tap`, `long_press`, `check`, `drag`, dan `back`. Engine itu tidak
-mendeklarasikan `secondaryTap`, `selectOption`, `scrollIntoView`, atau
-`setInputFiles`.
+`double_tap`, `long_press`, `check`, `drag`, dan `back`. Jenis pointer
+`swipeTo` menambahkan `swipe_at`. Engine itu tidak mendeklarasikan
+`secondaryTap`, `selectOption`, `scrollIntoView`, atau `setInputFiles`.
 
 Tab yang dibuka aplikasi di web tetap di latar belakang sampai `switch_tab`
 menampilkannya. Selama lebih dari satu tab terbuka, setiap header layar
@@ -660,9 +660,9 @@ langkah agent:
 
 | Field | Deskripsi |
 | --- | --- |
-| `mode` | `self-finalized`: trace penuh diputar ulang dan langkah lolos dengan nol panggilan model. `agent-concluded`: prefiks yang diputar ulang menyerahkan langkah ke executor. `missed`: executor menjalankan langkah dari awal. |
+| `mode` | `self-finalized`: trace penuh diputar ulang dan langkah lolos dengan nol panggilan model. `agent-concluded`: prefiks yang diputar ulang menyerahkan langkah ke executor. `missed`: executor menjalankan langkah dari awal, atau di bawah [`cache.strict`](/reference/config#strict), langkah gagal tanpa mencapai executor. |
 | `reason` | Alasan miss atau penyerahan, tidak ada pada `self-finalized`. Masing-masing dijelaskan di [Mengapa langkah tidak diputar ulang](/cache#why-a-step-was-not-replayed). |
-| `derived` | Pada `gap` di nilai yang diketik, aturan yang menjadikan nilai itu data eksekusi ini dan bukan milik alur; `tool-output` bila tool mengembalikan atau gagal dengan nilai itu, atau hasil tool terlalu besar untuk disimpan utuh. Tidak ada untuk gap pada tool proyek yang mengubah state. |
+| `derived` | Pada `gap` di nilai yang diketik, aturan yang menjadikan nilai itu data eksekusi ini dan bukan milik alur; `tool-output` bila tool mengembalikan atau gagal dengan nilai itu, atau hasil tool [terlalu besar untuk disimpan utuh](/cache#limits-and-gaps). Tidak ada untuk gap pada tool proyek yang mengubah state. |
 | `notRecorded` | Mengapa langkah yang lolos dan berjalan langsung tidak direkam. `param-collision`: nilai `unique()` sama dengan, dieja di dalam, atau merupakan bentuk terenkode dari nilai param lain. |
 | `entry` | Key cache langkah, yang menamai file entri-nya (`<cache.dir>/<entry>.json` di penyimpanan file). |
 | `detail` | Tindakan terekam tempat replay berhenti dan apa yang salah di sana, atau layar tempat rekaman dimulai dibandingkan dengan yang dikerjakan langkah. |

@@ -401,6 +401,10 @@ Kedua bentuk menerima [Opsi screenshot](#screenshot-options). `fullPage` dan
   dihitung sama, dari 0 (persis) sampai 1.
 - `maxDiffPixels` adalah berapa banyak piksel yang boleh berbeda.
 - `maxDiffPixelRatio` adalah porsi piksel yang boleh berbeda, dari 0 sampai 1.
+- [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot)
+  menetapkan nilai bawaan `threshold`, serta `maxDiffPixels` dan
+  `maxDiffPixelRatio` untuk pemanggilan yang tidak mengatur ketiganya. Tersedia
+  mulai e2e 0.27.0.
 - `mask` mencantumkan locator yang dicat sebelum membandingkan, untuk konten
   yang berubah dari eksekusi ke eksekusi.
 - `maskColor` adalah warna kotak `mask`, sebagai `#rrggbb`.
@@ -854,7 +858,9 @@ expect(response).toHaveProperty('body.total', expect.any(Number));
 ```
 
 - Dalam pesan kegagalan, matcher dicetak sebagai deskripsinya: `Any<Number>`,
-  `ObjectContaining {"name":"Ada"}`.
+  `ObjectContaining {"name":"Ada"}`, `CloseTo 59.99 (2 digits)`.
+- `expect.closeTo` dengan `number` yang bukan angka, atau `digits` yang bukan
+  bilangan bulat nonnegatif, menghasilkan `INVALID_ARGUMENT`.
 - Matcher dapat bersarang: sampel `objectContaining` boleh memuat `expect.any`.
 - Bentuk string `toContain` menolaknya; lihat [`toContain`](#tocontain).
 
@@ -900,6 +906,8 @@ ASSERTION_FAILED: 2 soft assertions failed
   alasan skip disimpan di `skip` milik percobaan.
 - `toMatchSchema` yang soft mengembalikan output skema bila nilai cocok dan
   `undefined` setelah kegagalan yang disimpan, dan tipenya menyatakan itu.
+- `expect.soft(promise).resolves` dan `.rejects` juga soft: promise yang
+  dikembalikan tetap terpenuhi setelah kegagalan disimpan.
 
 <Note>
 Di luar isi tes tidak ada tempat menyimpan kegagalan, jadi `expect.soft`

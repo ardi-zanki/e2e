@@ -1255,8 +1255,9 @@ export const test = base.extend<{}, { database: Database }>({
   proses yang sama mendaftarkan loader modul lebih dulu, fixture worker
   dikelompokkan berdasarkan jalur file sehingga impor tersebut dapat berbagi
   satu instance. Hal yang sama berlaku pada fixture yang dideklarasikan dengan
-  `test.extend` dari e2e 0.25.0 atau lebih baru, bergantung pada versi yang
-  mendaftarkan loader. Jika e2e 0.18.0 atau lebih baru memuat konfigurasi saat
+  `test.extend` dari versi e2e yang lebih lama, yaitu 0.25.0 atau lebih baru,
+  bergantung pada versi yang mendaftarkan loader. Jika versi e2e yang lebih
+  lama, yaitu 0.18.0 atau lebih baru, memuat konfigurasi saat
   loader versi ini sudah terdaftar, dan hook `resolve` modul yang didaftarkan
   setelahnya menjawab impor file konfigurasi itu sendiri (`shortCircuit: true`),
   pemuatan konfigurasi berikutnya tetap memakai file yang diimpornya saat
