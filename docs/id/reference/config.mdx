@@ -195,6 +195,9 @@ actionTimeout: 10_000, // default: 30000
 
 #### `expect`
 
+Tersedia mulai `e2e` 0.27.0. Rilis sebelumnya mengambil
+[`assertionTimeout`](#assertiontimeout) dan [`toPass`](#topass) di tingkat atas.
+
 Default matcher.
 
 ```ts
@@ -216,6 +219,8 @@ Nilai yang tidak valid atau kunci yang tidak dikenal dilaporkan sebagai
 
 #### `expect.timeout`
 
+Tersedia mulai `e2e` 0.27.0, sebelumnya bernama `assertionTimeout`.
+
 Batas waktu default `expect`, dalam milidetik.
 
 - Opsi `timeout` milik matcher mengesampingkan nilai ini. `timeout: 0`
@@ -224,6 +229,8 @@ Batas waktu default `expect`, dalam milidetik.
 - `--assertion-timeout <ms>` mengganti nilai ini untuk satu run.
 
 #### `expect.toPass`
+
+Tersedia mulai `e2e` 0.27.0, sebelumnya berupa `toPass` di tingkat atas.
 
 Batas waktu dan jeda default untuk [mengulang blok](/reference/expect#retrying-a-block).
 Opsi pada setiap pemanggilan mengesampingkan field konfigurasi terkait.
@@ -243,6 +250,8 @@ dikonfigurasi berlaku untuk `expect.poll` dan `toPass`. Percobaan ulang
 dibatasi oleh batas waktu hook.
 
 #### `expect.toHaveScreenshot`
+
+Tersedia mulai `e2e` 0.27.0.
 
 Toleransi default untuk setiap pemanggilan
 [`toHaveScreenshot`](/reference/expect#screenshot-matchers).
@@ -291,7 +300,9 @@ retries: 2, // default: 1 in CI, else 0
 - 0 hingga 10.
 - Percobaan yang gagal atau kehabisan waktu dicoba ulang, baik penyebabnya
   adalah tes, engine, perangkat, app, maupun provider model. Tes yang kemudian
-  lulus berstatus `flaky`.
+  lulus berstatus `flaky`. Percobaan ulang untuk kegagalan engine, perangkat,
+  app, dan provider model tersedia mulai `e2e` 0.27.0: rilis sebelumnya hanya
+  mencoba ulang kegagalan tes dan timeout.
 - Hal yang tidak dicoba ulang: kegagalan konfigurasi (kode keluar 2), yang
   akan gagal dengan cara yang sama; engine yang tidak dapat dimulai pada
   worker-nya; kegagalan hook rangkaian tes [`HOOK_FAILED`](/reference/test#hooks);
@@ -396,6 +407,8 @@ menghasilkan `INVALID_CONFIG`, begitu juga penggunaan dua dari `list`,
 
 #### `snapshotPathTemplate`
 
+Tersedia mulai `e2e` 0.27.0.
+
 Lokasi [`toHaveScreenshot`](/reference/expect#screenshot-matchers) menyimpan setiap screenshot tersimpan, sebagai path dari root proyek.
 
 ```ts
@@ -427,6 +440,8 @@ snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
 
 #### `telemetry`
 
+Tersedia mulai `e2e` 0.27.0.
+
 Menonaktifkan [telemetri](/telemetry) penggunaan anonim untuk proyek ini,
 di semua mesin dan di CI.
 
@@ -448,6 +463,8 @@ telemetry: false, // default: true
 - Opsi ini tidak mengubah cache pemutaran ulang.
 
 #### `ignoreSnapshots`
+
+Tersedia mulai `e2e` 0.27.0.
 
 Membuat setiap [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
 lulus tanpa perbandingan, untuk mesin yang tidak memiliki screenshot
@@ -1002,8 +1019,8 @@ ini, file hanya disimpan secara lokal.
 ```ts
 artifacts: {
   store: {
-    async put(artifact) {
-      const key = await bucket.upload(artifact.path, artifact.bytes);
+    async put(artifact, { signal }) {
+      const key = await bucket.upload(artifact.path, await openAsBlob(artifact.file), { signal });
       return { ref: key };
     },
   },
@@ -1019,6 +1036,11 @@ artifacts: {
   screenshot dan teks layar saat kegagalan jika engine mendukungnya.
 - Setiap worker membuat penyimpanan sendiri dari modul konfigurasi.
 - Kegagalan `put` atau `putLink` tidak pernah menggagalkan run.
+- Attempt menunggu setiap pemanggilan paling lama 5 menit. Setelah itu,
+  `signal` pemanggilan dibatalkan, tidak ada `ref` yang dicatat, dan proses
+  dilanjutkan, sehingga penyimpanan yang macet menunda tesnya paling lama 5
+  menit. Lakukan percobaan ulang dalam rentang itu. Batas waktu dan `signal`
+  tersedia mulai `e2e` 0.27.0.
 
 Format lama (daftar jenis, `artifacts.kinds`, `artifacts.trace`, dan
 `artifacts.video`) menghasilkan `INVALID_CONFIG` yang menyebut mode `trace`
@@ -1032,12 +1054,17 @@ Menerima setiap artefak setelah selesai ditulis ke disk dan mengembalikan
 referensi yang dicatat laporan sebagai `ref` di samping path lokal.
 
 ```ts
-async put(artifact) {
-  return { ref: await bucket.upload(artifact.path, artifact.bytes) };
+async put(artifact, { signal }) {
+  return { ref: await bucket.upload(artifact.path, createReadStream(artifact.file), { signal }) };
 },
 ```
 
 - Wajib ada pada setiap store.
+- `artifact.file` adalah path absolut file. Alirkan dari sana agar video
+  panjang tidak berada di memori. Opsi ini tersedia mulai `e2e` 0.27.0: rilis
+  sebelumnya meneruskan isinya sebagai `artifact.bytes`.
+- `artifact.bytes` sudah usang: ia membaca seluruh file secara sinkron saat
+  pertama kali diakses. Opsi ini baru dihapus paling cepat 1 April 2027.
 - `artifact.redaction` adalah label redaksi yang dicatat dalam laporan. Store
   yang hanya menerbitkan artefak yang dijamin aman oleh runner harus
   memeriksa label ini dan hanya menerbitkan artefak berlabel `complete`.
@@ -1051,8 +1078,8 @@ provider](#what-a-video-writes)). Video tersebut berupa tautan tanpa byte,
 jadi `put` tidak pernah menerimanya.
 
 ```ts
-async putLink(link) {
-  return { ref: await index.record(link.url, link.attemptId) };
+async putLink(link, { signal }) {
+  return { ref: await index.record(link.url, link.attemptId, { signal }) };
 },
 ```
 
@@ -1448,6 +1475,10 @@ maxInputTokens: 128_000, // default: 64000
 
 - 1 hingga 1000000.
 - Layar yang padat dipotong agar muat dalam batas ini.
+- Instruksi dan `params` langkah dihitung terhadap batas ini dan mengurangi
+  ruang untuk layar. Langkah `agent.act`, serta `agent.assert` yang menjelajah
+  atau berjalan pada executor khusus, menghitung `params`-nya mulai `e2e`
+  0.27.0: rilis sebelumnya hanya menghitung instruksinya.
 
 #### `maxContextBytes`
 
@@ -1807,6 +1838,8 @@ cache: { strict: true }, // default: false
 
 - `--strict-cache` mengaktifkannya untuk satu run.
 - Run tersebut tidak pernah menulis ke cache.
+- `REPLAY_MISSING` tersedia mulai `e2e` 0.27.0: rilis sebelumnya menjalankan
+  langkah tanpa rekaman yang dapat diputar ulang secara langsung.
 - Dengan `mode: 'off'`, hasilnya `INVALID_CONFIG`. `--no-cache` tetap
   mengesampingkan konfigurasi yang mengaktifkannya.
 - `agent.assert`, `agent.waitFor`, dan `agent.extract` tetap memanggil model.
@@ -2122,13 +2155,18 @@ export interface ArtifactsConfig {
 }
 
 export interface ArtifactStore {
-  put(artifact: StoredArtifact): Promise<{ readonly ref: string }>;
-  putLink?(link: StoredArtifactLink): Promise<{ readonly ref: string }>;
+  put(artifact: StoredArtifact, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
+  putLink?(link: StoredArtifactLink, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
+}
+
+export interface ArtifactStoreCallOptions {
+  readonly signal: AbortSignal;
 }
 
 export interface StoredArtifact {
   readonly kind: 'screenshot' | 'video' | 'download' | 'log';
   readonly mediaType: string;
+  readonly file: string;
   readonly bytes: Uint8Array;
   readonly size: number;
   readonly sha256: string;
@@ -2156,6 +2194,9 @@ export interface StoredArtifactLink {
 
 | Field | Description |
 | --- | --- |
+| `ArtifactStoreCallOptions.signal` | Dibatalkan saat attempt berhenti menunggu pemanggilan, setelah 5 menit. |
+| `StoredArtifact.file` | Path absolut file, tersedia sampai pemanggilan selesai atau kehabisan waktu. |
+| `StoredArtifact.bytes` | Usang: seluruh file, dibaca secara sinkron pada akses pertama. Gunakan `file`. |
 | `StoredArtifact.path` | Relatif terhadap laporan, menggunakan pemisah `/`, dan stabil di antara run untuk tes yang sama. |
 | `StoredArtifact.redaction` | Tingkat penyamaran file oleh runner, sebagaimana dicatat dalam laporan. |
 | `StoredArtifact.stepId` | Langkah yang menghasilkan artefak, jika ada langkah yang berjalan. |

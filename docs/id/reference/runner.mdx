@@ -75,6 +75,7 @@ process.exitCode = result.exitCode;
 - `files` menerima path, glob, nama tanpa path, atau `file:line`.
 - `changedSince` berfungsi seperti [`--changed-since`](/filters).
 - `sinceLastRun` berfungsi seperti [`--since-last-run`](/reference/cli#since-last-run).
+  Tersedia mulai `e2e` 0.27.0.
 - Pembatalan `interruptSignal` menginterupsi tes dan menjalankan teardown.
 - `onEvent` menerima peristiwa progres bertipe. Progres terminal nonaktif.
   Callback tidak boleh memblokir. Callback yang melempar atau menolak promise
@@ -257,7 +258,8 @@ berikutnya dalam proses yang sama melihat perubahan.
 - `lastFailed` hanya menyertakan tes yang tidak berhasil pada run sebelumnya,
   berdasarkan `report.json` di bawah `output`.
 - `sinceLastRun` berfungsi seperti `--since-last-run`. Opsi ini merekam
-  working tree di git tanpa menulis `since-last-run.json`.
+  working tree di git tanpa menulis `since-last-run.json`. Tersedia mulai
+  `e2e` 0.27.0.
 - `changedSince` berfungsi seperti `--changed-since`. [Filter tes](/filters)
   berjalan pada proses pemanggil; `list` tidak mencetak barisnya, sedangkan
   `e2e list` mencetaknya.

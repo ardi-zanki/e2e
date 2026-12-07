@@ -212,6 +212,10 @@ Pada layar besar, node tersembunyi dan daftar panjang seperti baris tabel
 diringkas menjadi satu baris yang menghitung jumlahnya:
 `… 94 more rows like these`. Node yang diringkas tetap memiliki ID;
 [`locate`](#locate) dapat menemukannya, dan `run_code` dapat membacanya.
+Peringkasan dapat menjaga node yang sedang fokus atau terpilih tetap terlihat
+pada daftar panjang. Node tersembunyi dan turunannya tidak dihitung terhadap
+batas node bertanda yang dipertahankan. Batas keluaran keseluruhan tetap
+dapat menghilangkan node bertanda yang terlihat.
 
 - `href` suatu tautan adalah path-nya jika berasal dari origin URL app yang
   sama; jika tidak, nilainya mencakup origin dan path.
@@ -445,14 +449,13 @@ Viewport yang disamarkan dalam bentuk gambar.
 #### Tool titik
 
 Setiap tool menerima `x` dan `y` dalam piksel screenshot terbaru. `drag_at` dan `swipe_at` menerima titik akhir sebagai `to_x` dan `to_y`.
-`drag_at` menerima titik tujuan sebagai `to_x` dan `to_y`.
 
 | Tool | Input | Fungsi | Dicantumkan jika engine mendeklarasikan |
 | --- | --- | --- | --- |
 | `tap_at` | `x`, `y` | Mengetuk titik bebas melalui `performAt` engine. Tanpa `performAt`, titik harus berada pada kontrol terdaftar yang diketuk berdasarkan ID. | `tap` atau `performAt` |
 | `hover_at` | `x`, `y` | Mengarahkan pointer dengan cara yang sama: titik bebas melalui jenis `hover` pada `performAt`, atau kontrol terdaftar di bawah titik berdasarkan ID. | aksi `hover` atau jenis pointer |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | Menyeret dari titik pertama ke titik kedua melalui jenis `dragTo` pada `performAt`. Tanpa jenis itu, titik harus berada pada dua kontrol terdaftar yang berbeda agar dapat diseret berdasarkan ID; jika tidak, pemanggilan gagal dengan `UNSUPPORTED_CAPABILITY`. | aksi `dragTo` atau jenis pointer |
-| `swipe_at` | `x`, `y`, `to_x`, `to_y` | Menggeser dari titik pertama ke titik kedua melalui jenis `swipeTo` pada `performAt`. | jenis pointer `swipeTo` tanpa `dragTo` |
+| `swipe_at` | `x`, `y`, `to_x`, `to_y` | Menggeser dari titik pertama ke titik kedua melalui jenis `swipeTo` pada `performAt`. Tersedia mulai `e2e` 0.27.0. | jenis pointer `swipeTo` tanpa `dragTo` |
 | `type_at` | `x`, `y`, `value`; `replace` pada engine dengan keyboard | Mengisi input terdaftar di bawah titik berdasarkan ID. Dengan keyboard, elemen lain diketuk untuk mendapat fokus lalu diisi pada posisi kursor, kecuali `replace` diatur. Tanpa keyboard, titik yang tidak berada pada kontrol terdaftar akan gagal. | `type` atau keyboard |
 | `press_at` | `x`, `y`, `key` | Mengirim tombol ke kontrol terdaftar di bawah titik berdasarkan ID. Dengan keyboard, elemen lain diketuk untuk mendapat fokus dan tombol dikirim melalui keyboard. | `press` atau keyboard |
 | `select_at` | `x`, `y`, `value` (label opsi yang terlihat) | Memilih opsi pada kontrol mirip select yang terdaftar di bawah titik. Jika tidak ada kontrol terdaftar di sana, pemanggilan gagal. | `select` |
@@ -883,6 +886,16 @@ masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
   memulainya dan proses berhenti setelah sesi terakhir ditutup. URL yang
   menetapkan port `0` mendapatkan port dan proses tersendiri untuk setiap
   sesi.
+- Saat perintah app bersama keluar sendiri (termasuk dengan kode keluar `0`,
+  seperti pada `e2e run`), server menghentikan sisa grup prosesnya (di macOS
+  dan Linux), mencatat keluarnya sebagai peringatan (beserta keluaran terbaru
+  perintah itu jika perintah menetapkan [`log`](/web#let-the-runner-start-it)),
+  lalu memulai perintah itu lagi untuk sesi berikutnya. Sesi yang sudah
+  terbuka tidak dimulai ulang; pada port tetap, pemuatan halaman berikutnya
+  mencapai app yang dimulai ulang hanya selama sesi yang dibuka setelah
+  perintah keluar masih terbuka, karena menutup sesi terbaru itu menghentikan
+  perintah yang dimulai ulang. Tutup dan buka kembali sesi lama untuk memegang
+  perintah yang dimulai ulang dan mulai bersih.
 - Di mobile, setiap sesi memerlukan simulator atau emulator sendiri:
   deklarasikan satu target per perangkat, masing-masing dengan `device`-nya,
   dan buka setiap sesi pada target tersendiri.

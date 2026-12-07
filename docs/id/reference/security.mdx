@@ -96,6 +96,7 @@ Pemanggilan berikut gagal dengan `POLICY_DENIED`.
 | Kata sandi diisikan ke kolom yang bukan kolom kata sandi | Tujuannya harus sesuai. Secret umum dapat mengisi input apa pun yang dapat diedit. Batasan ini tidak berlaku untuk kode `run_code`. |
 | Tool proyek yang mengubah data meminta observasi | Lakukan observasi dalam pemanggilan terpisah. |
 | `vision: 'only'` saat piksel ditahan | Tidak ada sumber lain yang dapat digunakan. |
+| Skema input sebuah tool, atau skema `agent.extract`, yang terlalu dalam untuk disamarkan deskripsinya | Nilai secret di dalamnya tidak dapat dibuktikan tersamarkan, sehingga tidak ada yang dikirim. |
 | `browser.setCookies` dengan URL cookie yang bukan `http:` atau `https:` | Hanya origin web yang menyimpan cookie. |
 | `toHaveScreenshot()` saat engine tidak dapat memastikan semua kolom aman disamarkan | Screenshot tidak disimpan. |
 | Agent, executor, atau `upload` MCP mengunggah file di luar root proyek, file tersembunyi, atau file di direktori tersembunyi | Hanya file proyek dan file contoh yang disertakan e2e (`sample:photo.png` dan lainnya) yang dapat meninggalkan komputer melalui formulir. |
@@ -242,8 +243,12 @@ export default {
 
 Runner mengganti setiap nilai secret terdaftar dengan `<secret:name>` pada:
 
-- input model, termasuk hasil tool proyek, kolom teks terstruktur, dan pesan
-  error tool maupun engine;
+- input model, termasuk hasil tool proyek, kolom teks terstruktur, pesan error
+  tool maupun engine, serta deskripsi sebuah tool beserta teks `description`,
+  `title`, dan `$comment` pada skema input-nya (pada daftar tool
+  [executor ACP](/subscriptions#use-your-coding-agent), hanya deskripsi tool
+  itu sendiri), dan ketiga teks yang sama pada skema `agent.extract`, baik
+  yang dibaca model maupun `answer` milik executor khusus;
 - laporan dan halaman trace, termasuk alasan tes dilewati dan hasil tool AI
   trace;
 - unduhan teks;
@@ -354,7 +359,28 @@ Penyamaran mencocokkan string. Hal berikut dapat lolos:
  - dalam ringkasan `e2e explore --changed-since`, rangkaian kurang dari 8
    karakter dari suatu nilai, misalnya baris terakhir pendek dari kunci
    beberapa baris yang dicetak git pada baris tersendiri;
- - `command.log`: runner merekam keluaran aplikasi Anda apa adanya.
+ - `command.log`: runner merekam keluaran aplikasi Anda apa adanya;
+ - definisi [tool proyek](/tools) di luar deskripsinya: namanya, nama field
+   pada skema input-nya, nilai yang diizinkan dan default, batas, pola,
+   contoh, dan kunci yang tidak didefinisikan JSON Schema, contoh input-nya,
+   opsi provider-nya, serta ID dan argumen tool yang didefinisikan provider.
+   Model mengulanginya untuk memanggil tool, atau provider membacanya,
+   sehingga menyamarkannya akan mengubah tool. [Executor
+   ACP](/subscriptions#use-your-coding-agent) mencantumkan tool sendiri: ia
+   menyamarkan deskripsi tiap tool dengan nilai yang diketahui saat coding
+   agent membaca daftar itu, dan tidak menyamarkan deskripsi field;
+ - deskripsi yang bukan string teks, dan yang berada di dalam bagian skema
+   input tool yang bukan data biasa: instance class, proxy, atau objek
+   maupun daftar dengan metode `toJSON` sendiri atau dengan properti di
+   balik getter atau setter. e2e tidak menjalankan kode skema mana pun dan
+   meneruskan bagian tersebut, beserta seluruh isinya, ke provider tanpa
+   diubah. Instance sebuah class yang memperluas `null` dan tidak memiliki
+   getter, setter, atau `toJSON` dibaca sebagai data biasa.
+
+Skema yang bersarang lebih dalam daripada yang dapat ditelusuri penyamaran
+tidak dikirim: langkah gagal dengan `POLICY_DENIED` sebelum request, menyebut
+nama tool untuk skema input, atau skema respons untuk skema `agent.extract`.
+Seberapa dalam batas itu bergantung pada mesin dan prosesnya.
 
 ### Unduhan
 

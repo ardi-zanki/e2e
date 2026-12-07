@@ -508,9 +508,10 @@ type ReporterSummary = readonly { label: string; text: string }[];
 - Timeout, pengecualian, atau nilai balik yang tidak valid dilaporkan di
   stderr. Status, exit code, dan laporan run tidak berubah.
 - Satu kali Ctrl-C tetap memberi waktu kepada reporter untuk selesai. Ctrl-C
-  kedua berhenti menunggu reporter, kecuali reporter yang
-  [interaktif](#interactive).
-- `signal` dibatalkan saat batas waktu habis atau run dihentikan secara paksa.
+  kedua menyisakan 5 detik, cukup untuk melaporkan bagaimana run berakhir.
+  Reporter [interaktif](#interactive) tidak dipotong.
+- `signal` dibatalkan saat batas waktu habis, atau 5 detik setelah run
+  dihentikan secara paksa.
 - Runner menulis halaman trace, `results/<test>/trace.md`, sebelum memanggil
   `onRunFinished`.
 
@@ -576,7 +577,9 @@ sendiri. Reporter `json` tidak menyertakannya.
   memiliki `run.shard`. `run.merge`-nya memuat `shardDurationMs`, jumlah
   durasi shard sumber, dan `shards` dalam urutan indeks menaik. Setiap entri
   berisi `index`, `id`, `status`, `exitCode`, dan `configDigest` shard sumber,
-  serta `changes` dan `filters` jika shard tersebut memilikinya.
+  serta `ci`, `changes`, dan `filters` jika shard tersebut memilikinya.
+  `run.ci` milik laporan gabungan adalah run CI dari job yang menjalankan
+  `e2e merge-reports`, dan tidak ada jika job itu berjalan di luar CI.
 - Percobaan mencantumkan indeks sumber `shard`-nya. Hasil tes mencantumkan
   `shard` jika dimiliki satu shard. Untuk setup bersama, baca indeks pada
   setiap percobaan. Percobaan ulang `--last-failed` yang digabung ke laporan
@@ -638,7 +641,7 @@ nomor urut `seq` dan stempel waktu ISO `at`.
 
 ```ts
 type RunEventFact =
-  | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; ci; targets; agents?; model?; judge?; stepping? }
+  | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
   | { type: 'notice'; target; message }
@@ -650,6 +653,8 @@ type RunEventFact =
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
   | { type: 'paused'; testId; agent; repeat; target; titlePath; reason: 'step' | 'pause'; attachId; steps: PausedStep[]; keys: { key; does }[] }
   | { type: 'resumed'; testId; agent; repeat; target }
+  | { type: 'attempt-started'; testId; agent; repeat; target; index }
+  | { type: 'attempt-finished'; testId; agent; repeat; target; attempt: { id; index; status; startedAt; durationMs; error? } }
   | { type: 'test-finished'; result: RunEventResult }
   | { type: 'serial-group'; group: SerialGroupRecord }
   | { type: 'explore'; progress: ExploreProgress }
@@ -670,6 +675,35 @@ type RunEventFact =
 - `judge` pada `run-started` adalah model judge milik agent run, dan hanya
   tersedia jika penilaian menggunakan model selain `model`. `stepping`
   bernilai `true` jika run menahan setiap langkah untuk `--step`.
+- `runner`, `environment` (`os`, `arch`, `runtime`), `git`, `ci`, dan `shard`
+  pada `run-started` berisi hal yang dicatat laporan dengan nama yang sama di
+  `run`, sehingga reporter dapat menggambarkan run sebelum tes pertamanya.
+  Semuanya tersedia mulai `e2e` 0.27.0: rilis sebelumnya mengirim boolean
+  `ci` pada `run-started` dan mencatat checkout sebagai `run.vcs`.
+  `runner.version` adalah versi e2e, yang menunjukkan event apa yang dapat
+  diharapkan.
+- `git` adalah `commit` checkout, beserta `branch` dan `dirty` jika git
+  menyebutkannya. Bagian ini tidak ada di luar git, kecuali pada GitHub
+  Actions, yang menyebutkan commit dan branch sendiri.
+- `ci` ada jika [`CI`](/reference/environment#ci) mengaktifkan mode CI, atau
+  jika salah satu penyedia di bawah menyebutkan run-nya. Pada penyedia
+  tersebut, `ci` berisi `provider` (`github-actions`, `gitlab`, `circleci`,
+  atau `buildkite`) dan `runId` run, serta `attempt`, `job`, `url` (halaman
+  run), dan `pullRequest` jika penyedia menyetelnya. Dalam mode CI tanpa ID
+  run dari salah satunya, nilainya `{}`. `provider` adalah string biasa, dan
+  versi berikutnya dapat menambah nama, jadi jangan anggap daftarnya
+  tertutup.
+- Kunci provider atau secret dengan nilai tetap dalam konfigurasi yang
+  dikutip dalam `git.branch`, `ci.job`, atau `ci.url` diganti dengan
+  penandanya.
+- Shard dari satu run CI berbagi `runId`. Menjalankan ulang job yang gagal di
+  GitHub menaikkan `attempt` hanya pada job tersebut, jadi kelompokkan shard
+  berdasarkan `runId` dan pertahankan attempt terbaru masing-masing.
+  Menjalankan ulang di CircleCI memulai `runId` baru.
+- `pullRequest` pada GitHub Actions berasal dari event run `pull_request`
+  atau `pull_request_target`, atau dari ref `refs/pull/N/*`, seperti pada run
+  `pull_request_review`. Run `issue_comment` memeriksa default branch,
+  sehingga tidak memiliki pull request.
 - `setup` mengapit pekerjaan sebelum tes dimulai. `step.kind`-nya adalah
   `collect`, `filter` (salah satu [filter tes](/filters), berdasarkan
   `name`-nya), `prepare`, `service`, atau `app`. `url` pada langkah `app`

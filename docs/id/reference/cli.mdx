@@ -838,7 +838,7 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 | `--grep <pattern>` | Hanya tes dengan judul yang cocok dengan salah satu ekspresi reguler; flag dapat diulang. Judul terdiri dari judul `describe` dan judul tes yang digabung dengan satu spasi (`checkout pays`), tanpa nama file atau tag. Pola tanpa flag peka huruf besar-kecil; `'/pattern/i'` menambahkan flag regex. Pola yang tidak dapat dikompilasi menghasilkan kesalahan penggunaan dengan kode keluar 2. |
 | `--grep-invert <pattern>` | Mengecualikan tes yang judulnya cocok dengan salah satu ekspresi reguler; flag dapat diulang dan menggunakan teks serta format yang sama dengan `--grep`. Jika keduanya digunakan, run mempertahankan tes yang cocok dengan `--grep` setelah menghapus yang cocok dengan `--grep-invert`. |
 | `--changed-since <ref>` | Menjalankan [filter tes](/filters) yang dikonfigurasi terhadap perubahan sejak ref: setiap file yang berbeda dari merge base ref dan `HEAD`, termasuk file yang belum di-commit maupun belum dilacak. Setiap target memulai dengan file tes yang mendapat skor kemungkinan tertinggi dari filter. Tanpa flag ini, filter tidak dijalankan. Jika tidak ada filter yang dikonfigurasi, peringatan akan menyebut bahwa semua tes dijalankan. |
-| `--since-last-run` | Melewati tes yang sudah lulus terhadap working tree saat ini: hanya tes yang belum lulus sejak perubahan file terakhir yang dijalankan. Filter tes tidak dipanggil; [daftar setelah tabel ini](#since-last-run) menjelaskan caranya. Tidak dapat digunakan bersama `--changed-since`. |
+| `--since-last-run` | Melewati tes yang sudah lulus terhadap working tree saat ini: hanya tes yang belum lulus sejak perubahan file terakhir yang dijalankan. Filter tes tidak dipanggil; [daftar setelah tabel ini](#since-last-run) menjelaskan caranya. Tidak dapat digunakan bersama `--changed-since`. Tersedia mulai `e2e` 0.27.0. |
 | `--last-failed` | Hanya memilih tes yang tidak lulus pada run sebelumnya; daftar setelah tabel ini menjelaskan tes mana saja. |
 | `--shard <index/total>` | Menjalankan satu potongan berurutan dari tes terpilih, misalnya `2/3`, setelah semua flag lain diterapkan. Ukuran potongan berbeda paling banyak satu tes. Grup serial dihitung sebagai satu tes dan tidak pernah dipisah. Setiap shard hanya menyertakan tes penyiapan yang dibutuhkan tesnya. Setiap tes yang dilewati hanya dilaporkan oleh satu shard. Semua shard menjalankan perintah yang sama dengan indeks berbeda, dan suite membagi shard dengan cara sama di setiap mesin. Shard tanpa tes menghasilkan `NO_TESTS` kecuali menggunakan `--pass-with-no-tests`. Laporan mencatat shard sebagai `run.shard` dan menandai tiap tes yang dialihkan ke shard lain dengan `skip.otherShard`. Dengan `--last-failed`, shard membagi tes yang tidak lulus pada run sebelumnya. Lihat [Sharding](/ci#sharding). |
 | `--pass-with-no-tests` | Keluar dengan kode 0 alih-alih `NO_TESTS` jika tidak ada yang terpilih. Run tanpa tes tidak menyiapkan engine dan tidak menjalankan aplikasi maupun perintah layanan. |
@@ -858,9 +858,9 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 | `--max-failures <n>` | Menghentikan run setelah sejumlah tes ini (minimal 1) gagal atau kehabisan waktu. Tes yang sedang berjalan di worker lain berakhir dengan status `interrupted`. Tes yang belum dimulai, termasuk sisa file yang tesnya mencapai batas, dilewati dengan penyebab `failure-limit` dan alasan `run stopped after 3 failures (--max-failures 3)`. Kode keluarnya 1, mengikuti kode kegagalan, bukan 130. |
 | `--max-duration <ms>` | Mengganti [`maxDuration`](/reference/config#maxduration) untuk satu run; bilangan bulat 1–2147483647. Default: nilai konfigurasi. Kode keluarnya 1, bukan 130. |
 | `--repeat-each <n>` | Menjalankan setiap tes terpilih sebanyak jumlah yang ditentukan, minimal 1 kali. Default: `1`. Setiap eksekusi menjadi hasil tersendiri, dengan `repeat` dari 0 sampai `n - 1` dan `id` masing-masing. Reporter list memberi judul `(repeat #1)`, `(repeat #2)`, dan menyimpan artefaknya dalam direktori `repeat-<n>`. Tes penyiapan dijalankan sekali. Jika cache pemutaran ulang aktif, eksekusi pertama merekam dan sisanya memutar ulang; tambahkan `--no-cache` agar model dipanggil setiap kali. Ringkasan `list` menambahkan baris `Repeats` (`1 of 2 tests passed all 5 runs`) dan satu baris untuk setiap tes yang tidak lulus di semua eksekusi, dengan menyebut eksekusi yang gagal. Halaman `markdown` menampilkan rekap yang sama. |
-| `--ignore-snapshots` | Mengaktifkan [`ignoreSnapshots`](/reference/config#ignoresnapshots) untuk run ini: semua [`toHaveScreenshot`](/reference/expect#screenshot-matchers) lulus tanpa perbandingan, dan tidak ada screenshot yang ditulis. |
+| `--ignore-snapshots` | Mengaktifkan [`ignoreSnapshots`](/reference/config#ignoresnapshots) untuk run ini: semua [`toHaveScreenshot`](/reference/expect#screenshot-matchers) lulus tanpa perbandingan, dan tidak ada screenshot yang ditulis. Tersedia mulai `e2e` 0.27.0. |
 | `--no-cache` | Menonaktifkan cache pemutaran ulang untuk run ini, apa pun nilai `config.cache`. |
-| `--strict-cache` | Mengaktifkan `cache.strict` untuk run ini. `agent.act` tidak pernah memanggil model: rekaman yang tidak lagi dapat diputar ulang gagal dengan `REPLAY_STALE`, dan langkah tanpa rekaman yang dapat diputar ulang gagal dengan `REPLAY_MISSING`. Percobaan ulang juga memutar ulang rekaman, dan run tidak pernah menulis ke cache. Jika digunakan bersama `--no-cache`, hasilnya `INVALID_CONFIG`. Lihat [Gagal jika rekaman sudah kedaluwarsa](/cache#fail-on-a-stale-recording). |
+| `--strict-cache` | Mengaktifkan `cache.strict` untuk run ini. `agent.act` tidak pernah memanggil model: rekaman yang tidak lagi dapat diputar ulang gagal dengan `REPLAY_STALE`, dan langkah tanpa rekaman yang dapat diputar ulang gagal dengan `REPLAY_MISSING`. Percobaan ulang juga memutar ulang rekaman, dan run tidak pernah menulis ke cache. Jika digunakan bersama `--no-cache`, hasilnya `INVALID_CONFIG`. `REPLAY_MISSING` tersedia mulai `e2e` 0.27.0: rilis sebelumnya menjalankan langkah tanpa rekaman yang dapat diputar ulang secara langsung. Lihat [Gagal jika rekaman sudah kedaluwarsa](/cache#fail-on-a-stale-recording). |
 | `-u`, `--update-snapshots` | Menulis setiap screenshot tersimpan yang dianggap hilang atau berbeda oleh [`toHaveScreenshot`](/reference/expect#screenshot-matchers), lalu membuat matcher lulus. Tanpa flag ini, screenshot yang hilang akan ditulis dan tes gagal; di CI, screenshot hanya dilampirkan ke hasil. |
 | `-w`, `--watch` | Menjalankan tes, lalu menjalankannya kembali saat file tes atau konfigurasi berubah, atau saat tombol ditekan. Lihat [Mode pantau](#watch-mode). |
 | `--step` | Menjalankan langkah pertama, lalu menunggu tombol pada prompt sebelum setiap langkah berikutnya, atau menunggu `--step next` di shell tanpa terminal. Hanya satu worker yang dijalankan. Lihat [Mode langkah](#step-mode) dan [Perintah langkah](#step-commands). |
@@ -893,7 +893,7 @@ penggunaan `--output` sebagai gantinya.
 `--since-last-run` melewati setiap tes yang sudah lulus terhadap working tree
 saat ini, apa pun ref checkout-nya. Flag ini ditujukan untuk siklus kerja
 lokal: pada checkout baru, seperti di CI, belum ada catatan sehingga semua tes
-dijalankan.
+dijalankan. Tersedia mulai `e2e` 0.27.0.
 
 - Setiap run dengan flag ini menyimpan working tree sebagai objek git tree,
   termasuk file yang belum dilacak, serta menulis `since-last-run.json` di
@@ -1048,7 +1048,7 @@ mencatat nilai yang sama untuk setiap langkah
 
 <a id="output" />
 
-##### Output
+##### Keluaran
 
 | Reporter | File yang ditulis |
 | --- | --- |
@@ -1358,8 +1358,9 @@ Tindakan akan meningkat pada setiap sinyal.
 2. Sinyal kedua memaksa penghentian. Worker langsung membuang engine-nya dan
    akan dimatikan saat batas waktu pembersihan habis. Laporan tetap ditulis,
    begitu juga `junit.xml`, `summary.md`, dan `ctrf.json` jika reporter
-   `junit`, `markdown`, dan `ctrf` aktif; `onRunFinished` milik reporter
-   khusus dibatalkan.
+   `junit`, `markdown`, dan `ctrf` aktif. File reporter dan `onRunFinished`
+   berbagi 5 detik tambahan, lalu pemanggilan reporter yang masih berjalan
+   ditinggalkan dan file yang belum dikembalikannya tidak ditulis.
 3. Sinyal ketiga langsung keluar setelah mematikan grup proses dari setiap
    perintah aplikasi yang dimulai oleh run. Proses yang terhubung melalui
    `reuseExisting` dibiarkan berjalan.
@@ -1441,7 +1442,7 @@ tidak merekam apa pun; pemberitahuan saat perencanaan menyarankan penggunaan
   `<output>/results/explore-check-the-cart-totals-1a2b3c4d5e6f7a8b/`. Run
   ulang dengan tujuan, target, dan agent yang sama menulis ke direktori itu.
 
-##### Step budgets
+##### Anggaran langkah
 
 Setiap langkah memiliki batasnya sendiri: 40 tindakan dan 40 pemanggilan
 model, kecuali jika agent menetapkan `maxSteps` atau `maxModelCalls` (1 hingga
@@ -1450,7 +1451,7 @@ tetapi temuannya tetap dihitung. Langkah yang gagal tidak mengakhiri run.
 Tiga langkah gagal atau terblokir berturut-turut tanpa temuan baru akan
 mengakhiri run dengan status `stuck`.
 
-##### Findings
+##### Temuan
 
 - Temuan dengan jenis `issue` adalah cacat fungsional; `warning` menunjukkan
   masalah kosmetik.
@@ -1460,7 +1461,7 @@ mengakhiri run dengan status `stuck`.
   langkah untuk mereproduksi, serta screenshot jika pengambilan diizinkan dan
   berhasil.
 
-##### Outcomes
+##### Hasil
 
 | Hasil | Status run | Kode keluar |
 | --- | --- | --- |
@@ -1899,9 +1900,11 @@ e2e merge-reports <directories...> --output <dir>
 ```
 
 Berikan satu direktori output dari setiap shard pada run yang sama.
-Direktori input relatif dihitung dari direktori kerja. Unduh shard dari run
-workflow dan percobaan yang sama. Laporan tidak memiliki ID run workflow
-bersama. `report-with-reruns.json` yang cocok lebih diutamakan daripada
+Direktori input relatif dihitung dari direktori kerja. Unduh output terbaru
+setiap shard dari run CI yang sama. Pada penyedia CI yang dikenal e2e, setiap
+laporan mencatat run tersebut di `run.ci.runId` (tersedia mulai `e2e` 0.27.0),
+tetapi perintah ini tidak membandingkannya. `report-with-reruns.json` yang
+cocok lebih diutamakan daripada
 `report.json`. Perintah memeriksa indeks dan jumlah shard, proyek, versi
 runner, commit yang tercatat, target dan lingkungannya, serta pemilihan tes
 dan agent. Shard baru yang memiliki tes untuk dijalankan harus menggunakan
