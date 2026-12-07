@@ -893,9 +893,9 @@ masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
   lalu memulai perintah itu lagi untuk sesi berikutnya. Sesi yang sudah
   terbuka tidak dimulai ulang; pada port tetap, pemuatan halaman berikutnya
   mencapai app yang dimulai ulang hanya selama sesi yang dibuka setelah
-  perintah keluar masih terbuka, karena menutup sesi terbaru itu menghentikan
-  perintah yang dimulai ulang. Tutup dan buka kembali sesi lama untuk memegang
-  perintah yang dimulai ulang dan mulai bersih.
+  perintah keluar masih terbuka, karena menutup sesi terakhir di antaranya
+  menghentikan perintah yang dimulai ulang. Tutup dan buka kembali sesi lama
+  untuk memegang perintah yang dimulai ulang dan mulai bersih.
 - Di mobile, setiap sesi memerlukan simulator atau emulator sendiri:
   deklarasikan satu target per perangkat, masing-masing dengan `device`-nya,
   dan buka setiap sesi pada target tersendiri.
