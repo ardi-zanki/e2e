@@ -23,7 +23,11 @@ There is no separate spec. The code is the contract, pinned in three places:
   `tests/integration/agent-policy.test.ts` and the secret-ledger unit tests.
 - Behavior changes update the matching `docs/**/*.mdx` page in the same
   change, including "not implemented yet" callouts, and `skills/e2e/` when the
-  changed surface is described there. `scripts/check-error-codes.ts` (in
+  changed surface is described there. The site builds from `main`, so a page
+  marks an API that isn't on npm yet with the version that will ship it,
+  "Available from `e2e` 0.27.0." (`authoring-docs`, "Unreleased APIs");
+  `scripts/check-docs-versions.ts` (in `pnpm docs:check`) fails on a version
+  that is neither in a changelog nor the next release. `scripts/check-error-codes.ts` (in
   `pnpm check`) fails when an error code in source is missing from
   `reference/errors.mdx` or `reference/engine.mdx`, or documented but raised
   nowhere.
@@ -191,6 +195,10 @@ the way a user would.
   file outside the app's directory is not observed, traced, or captured
   (`src/file-bound.ts`): an Electron target has no `app.url` for core's
   file-app bound to key on.
+- `packages/dom` - the published `@e2e-dev/dom` package, internal to the
+  browser engines: the in-page reader and its wire types. An engine lists it
+  under `dependencies` as `workspace:*` (an exact version once published),
+  never as a peer. No docs page; changesets are written for maintainers.
 - `packages/bidi` - the published `@e2e-dev/bidi` package: an experimental
   browser engine on W3C WebDriver BiDi, contributing a `browser` fixture that
   is a subset of the web engine's with the same names, and a sibling of
@@ -406,6 +414,11 @@ the way a user would.
   Its windows stay hidden unless `E2E_ELECTRON_HEADED=1`. The `electron`
   job in `spec.yml` runs it under xvfb, beside the package's integration tests
   (`pnpm test:electron-testbed` by hand).
+- `apps/dom-conformance` (`@e2e-dev/dom-conformance`, private) - the golden
+  observations: the fixture pages read through `@e2e-dev/web`'s and
+  `@e2e-dev/bidi`'s readers and compared (see "Golden observations" below).
+  It imports both engines' `src/` by path, which only a private workspace
+  may do: neither engine depends on the other.
 - `examples/` — standalone user-facing projects, one per technology
   (`with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`,
   `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, `with-maui`), each the same
@@ -689,6 +702,32 @@ the fixture project (`tests/integration/agent-ai-trace.test.ts` shows how).
   runner's trace page per test (`.e2e/results/<test>/trace.md`). Say
   which.
 
+## Golden observations
+
+`apps/dom-conformance` reads the cross-check fixture pages, and three frame
+pages of its own (`src/fixtures.ts`), through each DOM engine's intake
+(`src/intakes.ts`: web on Playwright, bidi on the same Chromium build, bidi
+on Firefox) and keeps what the in-page reader answered, before any host
+projection, beside the tree the projection built. `pnpm test:dom` runs it,
+and so does the `web` leg of `spec.yml`.
+
+- `goldens/<page>.json` is web's read of a page. Any change fails.
+- `expected/<intake>.txt` lists how another intake reads the pages
+  differently from web, one line per difference with its reason. A new
+  difference fails, and so does a listed one that stopped happening.
+- `boxes/<platform>/<intake>.json` holds every box, checked only on the
+  platform it was written on: boxes follow the host's fonts, the browser,
+  and the engine's launch (`src/normalize.ts` lists every normalization).
+  Only macOS has recorded boxes, so CI checks none: after a browser pin
+  changes, run `pnpm test:dom` on macOS and update them.
+- `E2E_DOM_GOLDENS_UPDATE=1 pnpm test:dom` rewrites all three, keeping the
+  reasons and marking new lines `TODO`, which fails until someone writes
+  one. `E2E_DOM_INTAKES=web,bidi-chromium` runs only the intakes named;
+  web always runs, as the reference.
+- A change to the reader (`packages/dom/src/in-page/read-semantics.ts`) or
+  projection (`packages/dom/src/project.ts`, and each engine's frame walk in
+  `observation.ts` and `read.ts`) runs it before the PR.
+
 ## Cross-checking the web engine's tree
 
 `packages/web/tests/integration/crosscheck.test.ts` reads every node of the
@@ -713,7 +752,7 @@ CROSSCHECK_BENCHMARK_URL=http://127.0.0.1:4280 pnpm --filter @e2e-dev/web exec v
 - Deliberate vocabulary choices (a `listitem` named from content, `box`, an
   editor host as `textbox`, Chrome's own role names) are policies at the top
   of `tests/crosscheck/crosscheck.ts`, each with its reason, not lines.
-- A reader change (`src/in-page/read-semantics.ts`) runs it before the PR.
+- A reader change (`packages/dom/src/in-page/read-semantics.ts`) runs it before the PR.
   A bug in that family starts as a fixture page line here.
 - Pages load with Playwright's clock paused (`openCheckPage`), so a timer
   cannot replace a node between the engine's read and the oracles'. Content a
@@ -902,7 +941,16 @@ trees, on both platforms, without a device.
     is proven, and the sanitized prior-step records. Pixels mask secure
     fields only, before and after a secret fill: a value the app shows
     elsewhere is in the image, a documented limit (`docs/security.mdx`), not
-    a gap to close with taint or text-matching heuristics. Text downloads are
+    a gap to close with taint or text-matching heuristics. A tool's
+    definition goes out with every request of the tool loop: its description
+    and each `description`, `title` and `$comment` in its input schema are
+    masked there (`agent/tool-definitions.ts`), and the ACP executor masks a
+    tool's own description when its coding agent reads the list. The same
+    walk masks a judgment's response schema (`agent.extract`'s) in
+    `Invocation.ask`, before either the model or an executor's `answer`
+    sees it. A schema too deep for the walk is `POLICY_DENIED`, never
+    sent. The rest of a definition (a name, a field name, an allowed value,
+    an example) is sent as written, a documented limit. Text downloads are
     rewritten whenever the session's ledger holds a value
     (`redactsDownloads` in `run/secrecy.ts`), since a plain string reaches
     the app unseen. What an executor keeps in `attempt.memory` is its own;
@@ -937,9 +985,9 @@ trees, on both platforms, without a device.
     receives still sets `additionalProperties: false`. A project tool keeps
     the schema given to `defineTool`. A node id not on the current screen is
     `LOCATOR_NOT_FOUND`, an action failure the model reads and re-aims from.
-    `POLICY_DENIED` is for denied destinations, forbidden fills, and withheld
-    pixels. Model text is never evaluated as code, selectors, shell, or
-    config. The one exception is `e2e mcp`'s `run_code`, which runs a coding
+    `POLICY_DENIED` is for denied destinations, forbidden fills, withheld
+    pixels, and a schema too deep to mask. Model text is never evaluated
+    as code, selectors, shell, or config. The one exception is `e2e mcp`'s `run_code`, which runs a coding
     agent's JavaScript in the server's process with a test file's authority
     (`session-tools/run-code.ts`): that agent can already write a test and
     run it. The code can read every configured secret and credential (the

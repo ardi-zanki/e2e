@@ -61,10 +61,17 @@ validation. Always wrap tools with `defineTool`, and don't combine an
 agent's `tools` with a custom `executor`.
 </Note>
 
+Keep secret values out of a tool's definition. The agent reads
+`<secret:name>` in place of a value in the tool's description and in the
+`description`, `title` and `$comment` texts of its input schema. The rest of
+the definition, such as the name, field names, allowed values and examples,
+is sent as written. See
+[Where redaction stops](/reference/security#where-redaction-stops).
+
 ## Pass a tool to one call
 
 To offer a tool to a single step, pass it in the `tools` of that
-`agent.act` call:
+`agent.act` call. It's available from `e2e` 0.27.0:
 
 ```ts
 await agent.act('seed the cart with SKU {sku}, then check out', {
@@ -80,7 +87,11 @@ them.
 
 A value the agent types after a tool returned it, or failed with it, is
 not [replayed](/cache#limits-and-gaps): that part of the step runs live
-on every run. Pass a value that stays the same between runs in `params`
+on every run. Releases before `e2e` 0.27.0 replay the recorded value, and
+a recording they made still does. To record the step again, delete its
+file under the [cache directory](/reference/config#cache), or its entry in
+a custom `cache.store`. `npx e2e cache clear` deletes every file in the
+directory. Pass a value that stays the same between runs in `params`
 instead.
 
 ## Declare what a tool does
