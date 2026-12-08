@@ -779,6 +779,13 @@ interface CollectedTestInfo {
   status yang sedang berjalan.
 - Tes biasa mengirim `test-started` sekali untuk setiap kombinasi tersebut.
   Anggota serial mengirimkannya pada setiap percobaan grup yang dijalankan.
+- Mulai `e2e` 0.27.0, setiap percobaan tes biasa atau tes setup mengirim
+  `attempt-started`, lalu `attempt-finished` beserta hasilnya, sebelum percobaan
+  ulang berikutnya dan sebelum `test-finished`. `index` dimulai dari 0. Percobaan
+  tidak memiliki `attempt-finished` jika worker-nya mati, hook `beforeAll` atau
+  `beforeEach` gagal, atau tes sudah tidak ada saat diimpor ulang:
+  `test-finished` menjelaskan sebabnya. Anggota serial melaporkan lewat
+  `serial-group`.
 - Gunakan [identitas](#step-progress) progres langkah untuk membedakan
   percobaan ulang.
 - Percobaan yang gagal sebelum menjalankan langkah apa pun tidak mengirim
