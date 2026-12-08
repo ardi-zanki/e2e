@@ -387,10 +387,10 @@ menerimanya sebagai byte `Uint8Array`.
 
 `path` yang dikembalikan server, dari `artifacts/screenshot` atau dalam segmen
 dari `artifacts/stopVideo`, harus menunjuk file di bawah direktori artefak
-percobaan yang memintanya. `path` yang absolut, naik di atas direktori itu
+percobaan yang memintanya. Yang absolut, naik di atas direktori itu
 dengan `..`, atau keluar lewat tautan simbolik membuat panggilan gagal dengan
 `ENGINE_FAILURE`, begitu pula jawaban `stopVideo` yang bukan daftar file
-`{ path, startedAt }` dan tautan `{ url, mediaType, startedAt }`. `path` yang
+`{ path, startedAt }` dan tautan `{ url, mediaType, startedAt }`. Path yang
 dikembalikan tanpa percobaan yang dimulai gagal dengan `INVALID_STATE`.
 
 `screens` di `lifecycle/startAttempt` menyatakan apakah percobaan menyimpan

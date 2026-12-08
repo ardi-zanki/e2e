@@ -1497,7 +1497,7 @@ Runner memetakan setiap kode ke error yang dilihat tes.
 | `CANCELLED` | infrastruktur `CANCELLED` | tidak |
 | `UNSUPPORTED_CAPABILITY` | konfigurasi `UNSUPPORTED_CAPABILITY` | tidak |
 | `INVALID_STATE` | `APP_NOT_OPEN` | tidak |
-| `ENGINE_FAILURE`, `EngineError` apa pun selain itu | infrastruktur `ENGINE_FAILURE` | tidak |
+| `ENGINE_FAILURE`, error apa pun yang bukan `EngineError` | infrastruktur `ENGINE_FAILURE` | tidak |
 
 #### `EngineError`
 
@@ -1543,7 +1543,7 @@ ulang.
 
 `OPERATION_TIMEOUT` pada locate atau pembacaan yang dimulai dengan sisa tenggat
 panggilan penunggu kurang dari 100 ms, atau kurang dari locate atau
-pembacaan tersulitnya yang sudah selesai, setelah satu yang selesai,
+pembacaan terlamanya yang sudah selesai, setelah satu yang selesai,
 mengakhiri penantian:
 
 | Panggilan penunggu | Gagal dengan |
@@ -1678,7 +1678,7 @@ async locate(expression) {
   menggemakan teks keturunannya.
 - Dengan `textQuery: 'text'`, query `text` mencocokkan `text` saja, seperti
   browser, untuk pohon yang membawa teks setiap elemen. Query teks yang dibatasi
-  `scope` kemudian juga menjawab dengan elemen `scope` ketika teksnya miliknya
+  scope kemudian juga menjawab dengan elemen scope ketika teksnya miliknya
   sendiri.
 - Dengan `offTree`, query `role` menghilangkan setiap node yang dijawab `true`
   oleh opsi itu: node di luar pohon aksesibilitas yang tetap dirender, seperti
@@ -2057,7 +2057,7 @@ Hanya engine yang mendeklarasikan `fullPageScreenshots` yang menerima
 screenshot viewport, dan `clip` dalam piksel CSS halaman untuk
 memotongnya. Samarkan setiap field aman di halaman, bukan hanya yang ada di
 viewport, dan lempar `TestError('INVALID_ARGUMENT')` ketika tidak ada bagian
-`clip` yang berada di halaman.
+clip yang berada di halaman.
 
 ```ts
 artifacts: {
