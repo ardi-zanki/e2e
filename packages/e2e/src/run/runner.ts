@@ -8,6 +8,7 @@ import { resolveConfig, type ResolvedRunConfig, type RunCliOverrides } from '../
 import { collect, collectInMemory, collectSetups, type Collection } from '../collect/collect.ts';
 import type { ModuleRegistration } from '../collect/registry.ts';
 import {
+  consumesSession,
   repeatEach,
   select,
   selectTargets,
@@ -66,7 +67,7 @@ import { copyServiceValues, NO_SERVICES, startServices, type RunServices } from 
 import { setSecretRegistry } from '@e2e-dev/core/lib/secrets';
 import type { RecordingMode } from '@e2e-dev/core/lib/types';
 import type { BuiltinReporter, E2EConfig, Reporter } from '../run-types.ts';
-import { modelLabel } from '@e2e-dev/core/lib/config/agent';
+import { checkAgentTools, modelLabel } from '@e2e-dev/core/lib/config/agent';
 import { boundedInt, describeValue, positiveInt, timerMs } from '@e2e-dev/core/lib/config/validate';
 import { detectGit, redactGit, type GitInfo } from '../internal/git-info.ts';
 import { detectCi, redactCi, type CiInfo } from '../internal/ci.ts';
@@ -323,11 +324,6 @@ export interface InMemoryTests {
 export interface InMemoryExplore {
   snapshot(): ReportExplore;
   subscribe(listener: (progress: ExploreProgress) => void): void;
-}
-
-/** Whether a test of the registration consumes a session a setup test produces. */
-function consumesSession(registration: ModuleRegistration): boolean {
-  return registration.tests.some((test) => test.options.session !== undefined);
 }
 
 /** How long a reporter's `onRunFinished` may take before the run stops waiting for it. */
@@ -1207,9 +1203,12 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       return;
     }
 
-    processes = hasWork
-      ? await startDeclaredProcesses(targets, config.projectRoot, processHooks, interrupted, debug, { services: copyServiceValues(services.wire, services.call) })
-      : undefined;
+    if (hasWork) {
+      const serviceValues = copyServiceValues(services.wire, services.call);
+      // The in-memory tests' agents replace the config's of the same name, as `explore` replaces the one it explores as.
+      checkAgentTools(options.tests?.agents === undefined ? config.agents : new Map([...config.agents, ...options.tests.agents]), serviceValues);
+      processes = await startDeclaredProcesses(targets, config.projectRoot, processHooks, interrupted, debug, { services: serviceValues });
+    }
 
     // A run cancelled while the app was starting runs no test: the interrupt
     // alone decides the outcome.

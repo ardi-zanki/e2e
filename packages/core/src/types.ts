@@ -6,13 +6,13 @@
 import type { expectationBrand, targetAnnotation, testCaseBrand } from './internal/brands.ts';
 import type { CredentialConfig, Secret, SecretConfig } from './config/secrets.ts';
 import type { Unique } from './params.ts';
-import type { StepExecutor } from './agent/executor.ts';
 import type { RecordedAction } from './cache/trace.ts';
 import type { PROJECT_TOOL_EVENT_PREFIX } from './agent/action-names.ts';
 import type { StepCacheInfo } from './run/steps.ts';
 import type { EngineHandle } from './engine/index.ts';
 import type { KeyModifier, Momentum, ScrollDirection, ScrollEdge, SelectOption, ViewportPoint } from './engine/contract.ts';
 import type { CacheStore } from './cache/store.ts';
+import type { AgentConfigEntry } from './types/agent-config.ts';
 import type { ConfigBase, ConfigFixtures, FixtureDefinitions, FixtureOverrides, InferredConfig, OmitEach, PickEach, SelectedFixtures, TestOverrides, WorkerFixtures } from './types/fixtures.ts';
 
 export type { KeyModifier, Momentum, ScrollDirection, ScrollEdge, SelectOption } from './engine/contract.ts';
@@ -610,9 +610,113 @@ export interface Screen {
    * and the call fails.
    */
   pause(): Promise<void>;
+  /** Keys sent to this screen, to whatever holds focus on it. */
+  readonly keyboard: Keyboard;
 }
 
-export interface Locator extends Omit<Screen, 'tree' | 'debug' | 'pause'> {
+/** Keyboard input to one screen. */
+export interface Keyboard {
+  /** Types plain text into whatever holds focus, as keystrokes. A secret goes through `locator.fill`, which never types it. */
+  type(text: string, options?: ActionOptions): Promise<void>;
+  /** Sends one key or chord: `Enter`, `Escape`, `Shift+Tab`, a character. */
+  press(key: string, options?: ActionOptions): Promise<void>;
+}
+
+/**
+ * A screen of an engine that has more than one: a tab on the web, a window on
+ * Electron and the desktop. Every call goes to this screen, whichever one is
+ * active.
+ */
+export interface WindowScreen extends Screen {
+  /** The title as a user reads it: the document's, or the window's title bar. Rejects once the screen has closed. */
+  title(): Promise<string>;
+  /** Whether the screen has closed. */
+  isClosed(): Promise<boolean>;
+  /** Whether this is the active screen, the one an engine fixture and the agent act on. `false` once it has closed. */
+  isActive(): Promise<boolean>;
+  /** Makes this the active screen, the one an engine fixture and the agent act on. Whether it also comes to the front is the engine's: bidi and Electron bring it there. */
+  activate(): Promise<void>;
+  /** Closes the screen. Idempotent: a screen that has closed stays as it is. */
+  close(): Promise<void>;
+}
+
+/** Picks screens by what a user sees of them. */
+export interface ScreenMatcher {
+  /** A string matches the whole title; a RegExp tests it. */
+  title?: string | RegExp;
+  /** A string matches the whole URL; a RegExp tests it. A screen with no URL, as a desktop window, matches none. */
+  url?: string | RegExp;
+}
+
+/**
+ * One isolated client of the app: a browser context, an app process, a
+ * device. Its `app`, `screen`, and `agent` are the built-in ones, which a
+ * test's `app`, `screen`, and `agent` fixtures are too unless `test.extend`
+ * overrides them: an override replaces the fixture, never the context's.
+ */
+export interface Context {
+  /** `default` for the test's own context. */
+  readonly name: string;
+  /** The name of the config target the context runs on. */
+  readonly target: string;
+  /** App lifecycle of this context. */
+  readonly app: App;
+  /** Agent steps on this context. */
+  readonly agent: Agent;
+  /** The first screen of this context, for the whole test. */
+  readonly screen: Screen;
+  /**
+   * Makes another context of the test on the same target: a second user,
+   * with cookies, storage, and app data of its own, and its own `app`,
+   * `screen`, and `agent`. It gets the target's app as configured, and does
+   * not run the target's `app.command`. It closes with the test, or earlier
+   * through its `close()`. Rejects with `UNSUPPORTED_CAPABILITY` on an engine
+   * that cannot host a second one, and outside a test.
+   */
+  create(options: ContextOptions): Promise<this>;
+  /** Closes a context `create()` made, and cancels the calls still running on it. Idempotent. The test's own context closes with the test, and throws here. */
+  close(): Promise<void>;
+}
+
+/** What `context.create()` takes. */
+export interface ContextOptions {
+  /**
+   * What the context is called: its steps in the report, its video, and its
+   * agent's recordings carry it. 1 through 64 ASCII letters, numbers, "_", "-", or ".", unique among the test's open contexts by more than case.
+   * Never `default`, `video`, or `launch-<n>`, in any letter case.
+   */
+  name: string;
+  /**
+   * A session a setup test saved, which the context starts from. The test
+   * lists it in its `sessions` option, so that setup runs first. Without
+   * it the context starts signed out.
+   */
+  session?: string;
+}
+
+/** The context of an engine with more than one screen: the web, Electron, and the desktop. `S` is the engine's screen. */
+export interface WindowContext<S extends WindowScreen = WindowScreen> extends Context {
+  readonly screen: S;
+  /** The open screens: `screen` first while it is open, then the others in the order they opened; with `match`, only the ones it picks. */
+  screens(match?: ScreenMatcher): Promise<readonly S[]>;
+  /**
+   * Runs `trigger` and resolves with the screen it opened: a popup, a new
+   * window. The new screen does not become the active one, and `screen`
+   * stays the first. Rejects with `ACTION_FAILED` when none opens in time.
+   * `timeout` runs from the call and never cuts `trigger` short, whose
+   * calls keep their own timeouts: once `trigger` resolves, the screen is
+   * looked for at least once, and waited for only for what is left.
+   */
+  waitForScreen(trigger: () => Promise<void>, options?: ActionOptions): Promise<S>;
+  /**
+   * Resolves with the first open screen `match` picks, waiting for one to
+   * open: for a screen the app opens on its own. It does not become the
+   * active one. Rejects with `ACTION_FAILED` when none is open in time.
+   */
+  waitForScreen(match: ScreenMatcher, options?: ActionOptions): Promise<S>;
+}
+
+export interface Locator extends Omit<Screen, 'tree' | 'debug' | 'pause' | 'keyboard'> {
   /** Taps exactly one matching actionable node, `count` times in a row; with `position`, taps that point of its box once it is in view, with no other actionability check. */
   tap(options?: TapOptions): Promise<void>;
   /** Alias of tap. */
@@ -892,8 +996,10 @@ export interface TestFixtures {
   readonly agent: Agent;
   /** App lifecycle: open, restart, clear state, back, screenshot, recording. */
   readonly app: App;
-  /** Semantic queries and the actions on their matches. */
+  /** Semantic queries and the actions on their matches, on the first screen of the test's context for the whole test. */
   readonly screen: Screen;
+  /** The test's own context: its `app`, `screen`, and `agent`, and on an engine with tabs or windows, its other screens. */
+  readonly context: Context;
   /** The target's platform label: `web`, `ios`, `android`, or an engine's own string. */
   readonly platform: string;
   /** HTTP calls, each one a step; a path resolves against the app URL. */
@@ -941,6 +1047,12 @@ export interface TestOptions {
   targets?: readonly string[];
   /** Session a setup test saved, restored before the body runs. */
   session?: string;
+  /**
+   * Sessions setup tests saved that the test starts more contexts from, with
+   * `context.create({ name, session })`. Their setup tests run first, as the
+   * one of `session` does. Innermost wins.
+   */
+  sessions?: readonly string[];
   /** Extra context for agent steps; layers are concatenated outermost first. */
   agentContext?: string;
   /**
@@ -986,7 +1098,7 @@ export interface DescribeConfigureOptions {
   parallel?: boolean;
 }
 
-export interface SetupOptions extends Omit<TestOptions, 'session' | 'only' | 'skip' | 'fail' | 'agent'> {
+export interface SetupOptions extends Omit<TestOptions, 'session' | 'sessions' | 'only' | 'skip' | 'fail' | 'agent'> {
   /** Session names this setup test MUST save. */
   sessions: readonly string[];
   /** A setup test runs once per target, so it pins at most one agent. */
@@ -2093,6 +2205,18 @@ export interface AgentTool {
   readonly annotations: { readonly mutates: boolean; readonly platforms?: readonly string[] };
 }
 
+/**
+ * A function that returns a `defineTool` value synchronously from the
+ * `services` object tests get, possibly called more than once. Declared as a
+ * method for the reason `CommandEnvFunction` gives.
+ */
+export type AgentToolFactory<Services = Readonly<Record<string, unknown>>> = {
+  tool(context: { readonly services: Services }): AgentTool;
+}['tool'];
+
+/** One entry of an agent's `tools`: a `defineTool` value, or a factory that returns one from the services. */
+export type AgentToolEntry<Services = Readonly<Record<string, unknown>>> = AgentTool | AgentToolFactory<Services>;
+
 /** The options every agent takes, whichever brain runs its `act` steps. */
 export interface AgentOptions {
   /** An AI SDK model instance; no implicit default. */
@@ -2135,41 +2259,18 @@ export interface AgentOptions {
 /**
  * One entry of `agents`: the built-in agent with its options, or a custom
  * brain under `executor`. Each entry starts from the built-in defaults; no
- * agent inherits another's values, `default`'s included.
+ * agent inherits another's values, `default`'s included. A `tools` entry is a
+ * `defineTool` value or a factory that returns one; `Services` is the type
+ * of `services` passed to a factory.
  */
-export type AgentConfig = AgentOptions &
-  (
-    | {
-        executor?: never;
-        /**
-         * How the acting agent should work, appended to the built-in execution
-         * rules: its persona, its caution, what it verifies before it finishes.
-         * Only the act loop reads it. The judges behind `assert`, `waitFor`,
-         * and `extract` never see it, so nothing here can talk a judge into a
-         * verdict.
-         */
-        system?: string;
-        /** Project tools from `defineTool`, offered beside the built-in toolset. An `undefined` entry is the tool left out. */
-        tools?: Readonly<Record<string, AgentTool | undefined>>;
-      }
-    | {
-        /**
-         * A custom brain `agent.act()` dispatches to instead of the built-in
-         * agent. The model, judge, budgets, and context still apply; `system`
-         * and `tools` belong to the built-in agent and are rejected here.
-         */
-        executor: StepExecutor;
-        system?: never;
-        tools?: never;
-      }
-  );
+export type AgentConfig<Services = Readonly<Record<string, unknown>>> = AgentConfigEntry<AgentToolEntry<Services>>;
 
 /**
  * The project half of `E2EConfig`: targets, agents, the replay cache,
  * secrets, budgets, and output. The test runner and `@e2e-dev/core` both resolve
  * it; `E2EConfig` adds the runner's reporters, test filters, and services.
  * `Services` is the type of `services` passed to a target's
- * `app.command.env` function.
+ * `app.command.env` function and to an agent's tool factories.
  */
 export interface ProjectConfig<Services = Readonly<Record<string, unknown>>> {
   /** Stable project id, 1 through 256 characters; defaults to the root `package.json` name. */
@@ -2255,7 +2356,7 @@ export interface ProjectConfig<Services = Readonly<Record<string, unknown>>> {
    * construct their own, exactly like model instances. An `undefined` entry
    * is the agent left out.
    */
-  agents?: Readonly<Record<string, AgentConfig | undefined>>;
+  agents?: Readonly<Record<string, AgentConfig<Services> | undefined>>;
   /**
    * The adaptive replay cache. Opt-out: unset means
    * `read-write`, and `'off'` disables it, as does the `--no-cache` flag,
