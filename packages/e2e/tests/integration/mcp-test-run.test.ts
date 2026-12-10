@@ -166,6 +166,18 @@ test('skips in its afterEach', async ({ app }) => {
 });
 `;
 
+const STRAY_SKIP = `import { test } from 'e2e';
+
+test.afterEach(() => {
+  test.skip(true, 'too late');
+});
+
+test('leaves a detached skip', async () => {
+  Promise.resolve().then(() => test.skip(true, 'late'));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+});
+`;
+
 const SKIPPED_TWICE = `import { test } from 'e2e';
 
 test.beforeEach(() => {
@@ -294,6 +306,7 @@ describe('open_session {test}', { timeout: 120_000 }, () => {
         'tests/late-skip.e2e.ts': LATE_SKIP,
         'tests/late-fixme.e2e.ts': LATE_SKIP.replace('test.skip(true', 'test.fixme(true'),
         'tests/skipped-twice.e2e.ts': SKIPPED_TWICE,
+        'tests/stray-skip.e2e.ts': STRAY_SKIP,
         'tests/fail-then-skip.e2e.ts': FAIL_THEN_SKIP,
         'tests/soft-then-skip.e2e.ts': SOFT_THEN_SKIP,
         'tests/pause.e2e.ts': PAUSE,
@@ -354,6 +367,14 @@ describe('open_session {test}', { timeout: 120_000 }, () => {
       const closed = await invoke('close_session');
       expect(closed.text).toMatch(/^Session \S+ closed/);
       expect(closed.text).not.toContain('Cleanup');
+    });
+
+    it('fails a test on a skip a promise it did not await throws, rather than skipping it', async () => {
+      const opened = await invoke('open_session', { test: 'tests/stray-skip.e2e.ts' });
+      expect(opened.isError, opened.text).toBe(false);
+      expect(opened.text).toMatch(/^Test "leaves a detached skip" \(tests\/stray-skip\.e2e\.ts:\d+\) failed after \S+; 0 steps ran\.\nINVALID_ARGUMENT: test\.skip\(\) cannot skip a test from a promise nobody awaited: call it in the test body or a beforeEach hook\n/);
+      const closed = await invoke('close_session');
+      expect(closed.text).toContain('Cleanup (afterEach): INVALID_ARGUMENT: test.skip() cannot skip a test from an afterEach hook or a fixture teardown');
     });
 
     it('reports an afterEach skip once an earlier teardown failure has landed at close_session', async () => {

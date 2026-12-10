@@ -328,7 +328,7 @@ test('buys a ticket', async ({ screen }) => {
 - 当函数抛出错误时，该步骤会失败，错误继续向上抛给测试。捕获该错误即可继续执行。
 - 可在测试主体、`beforeEach` 或 `afterEach` 钩子、或测试夹具中调用。在 `beforeAll` 或 `afterAll` 钩子或工作进程测试夹具中，函数仍会运行，但报告中不会记录该步骤。
 - 在测试夹具中，请在 `use()` 之前或之后调用。在测试作用域的测试夹具中，将 `use()` 包裹在 `test.step` 内会导致测试以 `STEP_NOT_AWAITED` 失败。
-- 内部失败的 [`expect.soft`](/reference/expect#soft-assertions) 不会导致该步骤失败。在内部调用 `test.skip()` 会跳过测试，该步骤则通过。在 `afterEach` 钩子或测试夹具清理中，测试结果已经确定，因此该跳过会像 `test.skip` 一样以 `INVALID_ARGUMENT` 被拒绝，但该步骤仍然通过。
+- 内部失败的 [`expect.soft`](/reference/expect#soft-assertions) 不会导致该步骤失败。在内部调用 `test.skip()` 会跳过测试，该步骤则通过。在 `afterEach` 钩子或测试夹具清理中，未跳过的测试之后的跳过会像 `test.skip` 一样以 `INVALID_ARGUMENT` 被拒绝；在已跳过的测试之后，只要之前的清理尚未失败，被等待的跳过与结果一致，该步骤仍然通过。
 - [`e2e run --step`](/reference/cli#e2e-run) 会在其内部的每次调用之前暂停，而不是在 `test.step` 本身之前暂停。
 
 | 抛出 | 条件 |

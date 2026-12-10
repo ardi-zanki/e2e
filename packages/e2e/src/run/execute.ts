@@ -637,7 +637,7 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
       // Any skip that reaches the recorder came too late to be the verdict:
       // the body's own skip is caught before this, and an agreeing hook skip
       // is filtered at the hook's catch below.
-      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause) : cause);
+      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, atPhase) : cause);
       if (!isModelUnreachable(classified)) implicatesUnconfirmed = true;
       if (failure !== undefined) {
         secondaryErrors.push(
@@ -695,15 +695,17 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
     let cutBody: ((cause: unknown) => void) | undefined;
     let endBudget: (() => void) | undefined;
     this.strayFailure = (cause) => {
+      // A rejection nobody handled is never the skip its cause says it is:
+      // only an awaited hook may skip quietly after an earlier skip. It is
+      // classified before it can cut the body, since the body's catch would
+      // otherwise take it for the body's own skip and reach a skip verdict.
+      const late = isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause;
       if (cutBody !== undefined) {
         attemptAbort.abort();
-        cutBody(cause);
+        cutBody(late);
         return;
       }
-      // A rejection nobody handled is never the skip its cause says it is:
-      // only an awaited hook may skip quietly after an earlier skip. A stray
-      // one still fails the attempt, as any unhandled rejection does.
-      recordFailure(cause, phase);
+      recordFailure(late, phase);
     };
 
     try {

@@ -11,7 +11,7 @@
 import { currentAttempt, type PublishedAttempt } from '@e2e-dev/core/lib/expect/attempt';
 import type { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import type { StepRecorder } from '@e2e-dev/core/lib/run/steps';
-import { CollectionError, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { CollectionError, TestError, type ErrorPhase } from '@e2e-dev/core/lib/internal/errors';
 import type { SelfSkipCause } from '@e2e-dev/core/lib/run/records';
 
 const runtimeSkipBrand: unique symbol = Symbol.for('e2e.runtimeSkip.v1');
@@ -89,13 +89,18 @@ export function parseModifierCall(first: unknown, second: unknown): ModifierCall
   };
 }
 
-/** Why a test cannot be skipped from its teardown. */
+/** Why a skip from a teardown cannot be the verdict. */
 const LATE_SKIP = 'a test from an afterEach hook or a fixture teardown: its verdict is already reached';
+/** Why a skip from work the test did not await cannot be the verdict. */
+const STRAY_SKIP = 'a test from a promise nobody awaited: call it in the test body or a beforeEach hook';
 
-/** The error for a skip made once the verdict is reached, from an afterEach hook or a fixture teardown. */
-export function lateRuntimeSkipError(skip: CaughtRuntimeSkip): TestError {
+/**
+ * The error for a skip made once the test can no longer skip itself: from a
+ * teardown, or from work its body or a hook left running unawaited.
+ */
+export function lateRuntimeSkipError(skip: CaughtRuntimeSkip, phase: ErrorPhase = 'afterEach'): TestError {
   const api = skip.cause === 'fixme' ? 'test.fixme' : 'test.skip';
-  return new TestError('INVALID_ARGUMENT', `${api}() cannot ${api === 'test.fixme' ? 'mark' : 'skip'} ${LATE_SKIP}`);
+  return new TestError('INVALID_ARGUMENT', `${api}() cannot ${api === 'test.fixme' ? 'mark' : 'skip'} ${phase === 'afterEach' ? LATE_SKIP : STRAY_SKIP}`);
 }
 
 /**

@@ -223,7 +223,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
   let begun = false;
   let tearingDown: Promise<readonly SerializedError[]> | undefined;
   const serialize = (cause: unknown, phase: ErrorPhase): SerializedError =>
-    serializeError(classifyError(isRuntimeSkip(cause) && phase === 'afterEach' ? lateRuntimeSkipError(cause) : cause), {
+    serializeError(classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause), {
       phase,
       projectRoot: config.projectRoot,
       redact: env.redact,
@@ -262,7 +262,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
       // A skip that reaches a failure is never the verdict: the body's own
       // skip is caught before this, and a hook's agreeing skip is filtered at
       // its catch. A settle or a stray reports it as too late.
-      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause) : cause);
+      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause);
       if (!isModelUnreachable(classified)) implicatesUnconfirmed = true;
       if (failure !== undefined) {
         secondaryErrors.push(serialize(classified, phase));
@@ -278,7 +278,13 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
     /** Ends the body the way its timeout does, while the body's race is pending. */
     let cutBody: ((cause: unknown) => void) | undefined;
     // A rejection nobody handled is charged to this turn, as a run's worker charges the attempt in flight.
-    strayInTurn = (cause) => (cutBody === undefined ? fail(cause, phase) : cutBody(cause));
+    // It is classified first: a skip it carries is never the body's own, and
+    // cutting the body with it would otherwise reach a skip verdict.
+    strayInTurn = (cause) => {
+      const late = isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause;
+      if (cutBody === undefined) fail(late, phase);
+      else cutBody(late);
+    };
 
     const hookFailure = await executor.realms.enterScopes(realm, registered);
     let fixtures: TestAttemptFixtures | undefined;

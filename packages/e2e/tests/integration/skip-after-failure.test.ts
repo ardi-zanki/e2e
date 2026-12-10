@@ -270,6 +270,28 @@ it('reports a skip the engine settles after a skipped body', () => {
   expect(output).not.toContain('[object Object]');
 });
 
+it('fails a detached skip that lands while the body waits, instead of skipping', () => {
+  const { report, output, exitCode } = runSkipped(`
+    test.afterEach(() => test.skip(true, 'flag off'));
+    test('leaves a detached skip', async () => {
+      Promise.resolve().then(() => test.skip(true, 'late'));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });`);
+  expect(exitCode).toBe(1);
+  expect(report.run.results[0]).toMatchObject({
+    status: 'failed',
+    attempts: [{
+      status: 'failed',
+      error: {
+        code: 'INVALID_ARGUMENT',
+        phase: 'body',
+        message: 'test.skip() cannot skip a test from a promise nobody awaited: call it in the test body or a beforeEach hook',
+      },
+    }],
+  });
+  expect(output).not.toContain('[object Object]');
+});
+
 it('redacts and bounds static and runtime skip reasons before reporters see them', () => {
   const token = 'synthetic-skip-token-271828';
   const { report, output, project, exitCode } = runSkipped(`
