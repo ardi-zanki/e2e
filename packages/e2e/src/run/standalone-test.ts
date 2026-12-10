@@ -259,7 +259,10 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
     let lastVerifiedAtFailure = -1;
     let implicatesUnconfirmed = false;
     const fail = (cause: unknown, phase: RunPhase): void => {
-      const classified = classifyError(cause);
+      // A skip that reaches a failure is never the verdict: the body's own
+      // skip is caught before this, and a hook's agreeing skip is filtered at
+      // its catch. A settle or a stray reports it as too late.
+      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause) : cause);
       if (!isModelUnreachable(classified)) implicatesUnconfirmed = true;
       if (failure !== undefined) {
         secondaryErrors.push(serialize(classified, phase));
@@ -503,9 +506,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
               if (!isRuntimeSkip(cause) || !lateSkipAgrees()) errors.push(serialize(cause, 'afterEach'));
             }
           }
-          await executor.settleAttempt(env.session).catch((cause: unknown) => {
-            if (!isRuntimeSkip(cause) || !lateSkipAgrees()) errors.push(serialize(cause, 'afterEach'));
-          });
+          await executor.settleAttempt(env.session).catch((cause: unknown) => errors.push(serialize(cause, 'afterEach')));
           publication.abort();
           await executor.realms.leave(started.realm).catch((cause: unknown) => errors.push(serialize(cause, 'afterAll')));
         } finally {

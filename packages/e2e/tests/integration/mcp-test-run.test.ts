@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { defineEngine } from '@e2e-dev/core/lib/engine/index';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { E2EConfig } from '../../src/index.ts';
 import { loopCalls } from '../helpers/fake-loop-model.ts';
@@ -535,12 +536,20 @@ describe('open_session {test}', { timeout: 120_000 }, () => {
     });
   });
 
-  /** An in-process host whose sessions load `config` on the fixture app, as the project's config file would. */
-  const inProcessHost = (project: FixtureProject, config: Omit<E2EConfig, 'targets'> = {}) =>
+  /**
+   * An in-process host whose sessions load `config` on the fixture app, as the
+   * project's config file would. Targets are a factory: a host's sessions each
+   * load the config again, and two sessions must not share one engine instance.
+   */
+  const inProcessHost = (
+    project: FixtureProject,
+    config: Omit<E2EConfig, 'targets'> = {},
+    targets: () => NonNullable<E2EConfig['targets']> = () => [webTarget('web', app.url)],
+  ) =>
     new SessionHost({
       locateConfig: () => path.join(project.dir, 'e2e.config.ts'),
       loadConfig: async (configPath) => ({
-        ...resolveConfig({ ...config, targets: [webTarget('web', app.url)] } as E2EConfig as never, { projectRoot: project.dir, env: {}, configPath }),
+        ...resolveConfig({ ...config, targets: targets() } as E2EConfig as never, { projectRoot: project.dir, env: {}, configPath }),
         configPath,
       }),
       loadEngineConfig: () => Promise.reject(new Error('these sessions open on the config')),
@@ -548,6 +557,52 @@ describe('open_session {test}', { timeout: 120_000 }, () => {
       headed: false,
       log: () => undefined,
     });
+
+  describe('a skip the engine settles', () => {
+    let project: FixtureProject;
+    let host: ReturnType<typeof inProcessHost>;
+
+    beforeAll(() => {
+      project = createProject({
+        'tests/settle-skip.e2e.ts': `import { test } from 'e2e';
+
+test('keeps a skip for the engine to settle', () => {
+  let caught;
+  try { test.skip(true, 'late'); } catch (cause) { caught = cause; }
+  globalThis.e2eSettleSkip = caught;
+  test.skip(true, 'flag off');
+});
+`,
+      });
+      const engine = defineEngine({
+        name: 'settles-a-skip', version: '1', platform: 'test',
+        start: async () => ({
+          open: async (options) => ({
+            flush: async () => {
+              const state = globalThis as unknown as { e2eSettleSkip?: unknown; e2eFlushCalls?: number };
+              state.e2eFlushCalls = (state.e2eFlushCalls ?? 0) + 1;
+              if (state.e2eFlushCalls > 1) options.onEvent?.({ type: 'error', error: state.e2eSettleSkip });
+            },
+            dispose: async () => undefined,
+          }),
+          dispose: async () => undefined,
+        }),
+      });
+      host = inProcessHost(project, {}, () => [{ name: 'noop', engine }]);
+    });
+
+    afterAll(async () => {
+      await host?.closeAll('done');
+      project?.cleanup();
+    });
+
+    it('reports it at close_session instead of dropping it after a skipped body', async () => {
+      const opened = await host.open({ test: 'tests/settle-skip.e2e.ts' });
+      expect(opened).toContain('skipped itself');
+      const closed = await host.close('done');
+      expect(closed).toContain('Cleanup (afterEach): INVALID_ARGUMENT: test.skip() cannot skip');
+    });
+  });
 
   describe('the replay cache', () => {
     const counter = FLOWS.find((flow) => flow.title === 'increments the counter')!;

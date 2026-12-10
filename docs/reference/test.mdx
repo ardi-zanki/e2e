@@ -408,7 +408,9 @@ test('buys a ticket', async ({ screen }) => {
   `test.step` around `use()` fails the test with `STEP_NOT_AWAITED`.
 - A failed [`expect.soft`](/reference/expect#soft-assertions) inside it does not
   fail the step. A `test.skip()` inside it skips the test and the step
-  passes.
+  passes. In an `afterEach` hook or a fixture teardown the test's verdict is
+  already reached, so the skip is refused with `INVALID_ARGUMENT` as for
+  `test.skip`, and the step still passes.
 - [`e2e run --step`](/reference/cli#e2e-run) stops before each call inside
   it, not before the `test.step` itself.
 

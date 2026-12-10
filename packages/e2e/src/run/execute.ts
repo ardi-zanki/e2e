@@ -634,12 +634,10 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
     // The first failure is the verdict; whatever lands after it, a teardown
     // that also threw or a rejection surfacing late, is kept beside it.
     const recordFailure = (cause: unknown, atPhase: AttemptPhase): void => {
-      const lateSkip = isRuntimeSkip(cause) && atPhase === 'afterEach';
-      // A test that already skipped stays skipped: the same guard in beforeEach
-      // and afterEach throws the same skip twice, and the second agrees with
-      // the verdict. A cleanup failure still outranks the skip.
-      if (lateSkip && skipped !== undefined && failure === undefined) return;
-      const classified = classifyError(lateSkip ? lateRuntimeSkipError(cause) : cause);
+      // Any skip that reaches the recorder came too late to be the verdict:
+      // the body's own skip is caught before this, and an agreeing hook skip
+      // is filtered at the hook's catch below.
+      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause) : cause);
       if (!isModelUnreachable(classified)) implicatesUnconfirmed = true;
       if (failure !== undefined) {
         secondaryErrors.push(
@@ -705,7 +703,7 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
       // A rejection nobody handled is never the skip its cause says it is:
       // only an awaited hook may skip quietly after an earlier skip. A stray
       // one still fails the attempt, as any unhandled rejection does.
-      recordFailure(isRuntimeSkip(cause) && phase === 'afterEach' ? lateRuntimeSkipError(cause) : cause, phase);
+      recordFailure(cause, phase);
     };
 
     try {
@@ -1026,7 +1024,10 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
             hookAbort.abort(),
           );
         } catch (cause) {
-          recordFailure(cause, 'afterEach');
+          // A skip after a skipped test agrees with the verdict; after any
+          // other, including one a teardown failure outranks, it comes too
+          // late. Only this await may agree: a settle or a stray reports.
+          if (!isRuntimeSkip(cause) || skipped === undefined || failure !== undefined) recordFailure(cause, 'afterEach');
         }
       }
       await this.settleAttempt(session).catch((cause: unknown) => recordFailure(cause, 'afterEach'));

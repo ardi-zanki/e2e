@@ -328,7 +328,7 @@ test('buys a ticket', async ({ screen }) => {
 - 関数が例外をスローすると、ステップは失敗になり、エラーはテストに伝わります。続行したい場合はキャッチしてください。
 - テスト本体、`beforeEach` や `afterEach` フック、またはフィクスチャから呼び出します。`beforeAll` や `afterAll` フック、ワーカーフィクスチャでは関数は実行されますが、レポートにステップは記録されません。
 - フィクスチャ内では、`use()` の前または後に呼び出します。テストスコープのフィクスチャで `use()` を囲むように `test.step` を呼ぶと、テストは `STEP_NOT_AWAITED` で失敗します。
-- 内部で [`expect.soft`](/reference/expect#soft-assertions) が失敗しても、ステップ自体は失敗になりません。内部で `test.skip()` を呼ぶとテストがスキップされ、ステップは成功になります。
+- 内部で [`expect.soft`](/reference/expect#soft-assertions) が失敗しても、ステップ自体は失敗になりません。内部で `test.skip()` を呼ぶとテストがスキップされ、ステップは成功になります。`afterEach` フックやフィクスチャの後処理ではテストの判定がすでに決まっているため、スキップは `test.skip` と同様に `INVALID_ARGUMENT` として拒否されますが、ステップ自体は成功のままです。
 - [`e2e run --step`](/reference/cli#e2e-run) は `test.step` 自体ではなく、その内部の各呼び出しの前で停止します。
 
 | エラー | 発生条件 |

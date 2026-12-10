@@ -14,13 +14,19 @@ afterEach(() => {
   for (const project of projects.splice(0)) project.cleanup();
 });
 
-function runSkipped(source: string, policy = '', retries = 0, handleDispose = 'async () => undefined') {
+function runSkipped(source: string, policy = '', retries = 0, handleDispose = 'async () => undefined', handleFlush = 'undefined') {
   const project = createProject({
     'e2e.config.ts': `import { defineEngine } from 'e2e/engine';
       export default {
         targets: [{ name: 'headless', engine: defineEngine({
           name: 'noop', version: '1', platform: 'test',
-          start: async () => ({ open: async () => ({ dispose: ${handleDispose} }), dispose: async () => undefined }),
+          start: async () => ({
+            open: async (options) => {
+              globalThis.__engineEvent = options.onEvent;
+              return { dispose: ${handleDispose}, flush: ${handleFlush} };
+            },
+            dispose: async () => undefined,
+          }),
         }) }],
         workers: 1, retries: ${retries}, ${policy}
       };`,
@@ -235,6 +241,32 @@ it('fails a promise the afterEach left rejected with a skip after the body skipp
     }],
   });
   expect(output).toContain('INVALID_ARGUMENT');
+  expect(output).not.toContain('[object Object]');
+});
+
+it('reports a skip the engine settles after a skipped body', () => {
+  const { report, output, exitCode } = runSkipped(`
+    test('keeps a skip for the engine to settle', () => {
+      let caught;
+      try { test.skip(true, 'late'); } catch (cause) { caught = cause; }
+      globalThis.__lateSkip = caught;
+      test.skip(true, 'flag off');
+    });`, '', 0, 'async () => undefined', `async () => {
+      globalThis.__flushCalls = (globalThis.__flushCalls ?? 0) + 1;
+      if (globalThis.__flushCalls === 2) globalThis.__engineEvent({ type: 'error', error: globalThis.__lateSkip });
+    }`);
+  expect(exitCode).toBe(1);
+  expect(report.run.results[0]).toMatchObject({
+    status: 'failed',
+    attempts: [{
+      status: 'failed',
+      error: {
+        code: 'INVALID_ARGUMENT',
+        phase: 'afterEach',
+        message: 'test.skip() cannot skip a test from an afterEach hook or a fixture teardown: its verdict is already reached',
+      },
+    }],
+  });
   expect(output).not.toContain('[object Object]');
 });
 
