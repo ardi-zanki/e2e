@@ -481,7 +481,7 @@ describe('toThrow', () => {
   });
 
   it('lets test.skip() inside the function skip the test', async () => {
-    const skip = { [Symbol.for('e2e.runtimeSkip.v1')]: true, reason: 'feature unavailable', cause: 'explicit' };
+    const skip = { [Symbol.for('e2e.runtimeSkip.v1')]: true, reason: 'feature unavailable', cause: 'explicit', api: 'test.skip' };
     const skipping = (): never => {
       throw skip;
     };

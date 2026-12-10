@@ -26,15 +26,18 @@ const RUNTIME_SKIP_APIS = {
 } as const satisfies Record<string, { readonly cause: SelfSkipCause; readonly hint: string }>;
 
 type RuntimeSkipCause = (typeof RUNTIME_SKIP_APIS)[keyof typeof RUNTIME_SKIP_APIS]['cause'];
+type RuntimeSkipApi = keyof typeof RUNTIME_SKIP_APIS;
 
 class RuntimeSkip {
   readonly [runtimeSkipBrand] = true as const;
   readonly reason: string;
   readonly cause: RuntimeSkipCause;
+  readonly api: RuntimeSkipApi;
 
-  constructor(reason: string | undefined, cause: RuntimeSkipCause) {
+  constructor(reason: string | undefined, cause: RuntimeSkipCause, api: RuntimeSkipApi) {
     this.reason = reason === undefined || reason.trim() === '' ? 'skipped' : reason;
     this.cause = cause;
+    this.api = api;
   }
 }
 
@@ -42,6 +45,7 @@ class RuntimeSkip {
 export interface CaughtRuntimeSkip {
   readonly reason: string;
   readonly cause: RuntimeSkipCause;
+  readonly api: RuntimeSkipApi;
 }
 
 /** Whether `value` is a runtime skip thrown by any copy of this package. */
@@ -51,13 +55,19 @@ export function isRuntimeSkip(value: unknown): value is CaughtRuntimeSkip {
     value !== null &&
     (value as { [runtimeSkipBrand]?: unknown })[runtimeSkipBrand] === true &&
     typeof (value as { reason?: unknown }).reason === 'string' &&
-    isRuntimeSkipCause((value as { cause?: unknown }).cause)
+    isRuntimeSkipCause((value as { cause?: unknown }).cause) &&
+    isRuntimeSkipApi((value as { api?: unknown }).api)
   );
 }
 
 /** Whether `value` is one of the self-skip causes a runtime skip records. */
 function isRuntimeSkipCause(value: unknown): value is RuntimeSkipCause {
   return value === 'explicit' || value === 'fixme';
+}
+
+/** Whether `value` names one of the test APIs that skip the running test. */
+function isRuntimeSkipApi(value: unknown): value is RuntimeSkipApi {
+  return value === 'test.skip' || value === 'test.fixme';
 }
 
 /**
@@ -87,6 +97,15 @@ export function parseModifierCall(first: unknown, second: unknown): ModifierCall
     condition: typeof first === 'boolean' ? first : true,
     reason: typeof first === 'string' ? first : typeof second === 'string' ? second : undefined,
   };
+}
+
+/** Why a test cannot be skipped from its teardown. */
+const LATE_SKIP = 'a test from an afterEach hook or a fixture teardown: its verdict is already reached';
+
+/** The error for a skip made once the verdict is reached, from an afterEach hook or a fixture teardown. */
+export function lateRuntimeSkipError(skip: CaughtRuntimeSkip): TestError {
+  const { api } = skip;
+  return new TestError('INVALID_ARGUMENT', `${api}() cannot ${api === 'test.fixme' ? 'mark' : 'skip'} ${LATE_SKIP}`);
 }
 
 /**
@@ -119,5 +138,5 @@ export function skipRunningTest(
   if (attempt.testKind === 'setup') {
     throw new TestError('INVALID_ARGUMENT', `${api}() cannot skip a setup test: the sessions it declares are owed to their consumers`);
   }
-  throw new RuntimeSkip(reason, RUNTIME_SKIP_APIS[api].cause);
+  throw new RuntimeSkip(reason, RUNTIME_SKIP_APIS[api].cause, api);
 }
