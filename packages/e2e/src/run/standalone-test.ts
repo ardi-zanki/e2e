@@ -181,6 +181,8 @@ type RunPhase = 'beforeAll' | 'beforeEach' | 'body';
 interface Started {
   readonly realm: Realm;
   readonly teardowns: readonly AttemptCleanup[];
+  /** Whether the test's final verdict is a skip, which a later skip in its teardown agrees with. */
+  readonly skipped: boolean;
 }
 
 /** Where a rejection nobody handled goes while test code takes its turn. */
@@ -444,7 +446,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
       durationMs: Date.now() - startedMs,
       steps: steps.all().slice(0, stepsRan),
     };
-    return { started: { realm, teardowns: fixtures?.cleanup() ?? [] }, outcome };
+    return { started: { realm, teardowns: fixtures?.cleanup() ?? [], skipped: outcome.status === 'skipped' }, outcome };
   };
 
   const run = (): Promise<StandaloneTestOutcome> => {
@@ -493,7 +495,10 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
             try {
               await runHook(hook.label, hook.run, new AttemptTimeout(budget, config.cleanupTimeout, steps), () => hookAbort.abort());
             } catch (cause) {
-              errors.push(serialize(cause, 'afterEach'));
+              // A skip after a skipped test agrees with the verdict; after any
+              // other verdict, it comes too late.
+              if (!isRuntimeSkip(cause)) errors.push(serialize(cause, 'afterEach'));
+              else if (!started.skipped) errors.push(serialize(lateRuntimeSkipError(cause), 'afterEach'));
             }
           }
           await executor.settleAttempt(env.session).catch((cause: unknown) => errors.push(serialize(cause, 'afterEach')));
