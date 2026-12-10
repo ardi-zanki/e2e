@@ -357,6 +357,21 @@ describe('describeDelta', () => {
       expect(describeDelta(before, after, false)).toEqual({ appeared: [{ role: 'status', text: 'Record created' }], gone: [] });
     });
 
+    it('drops a CJK date or clock time when the other side holds a stable result', () => {
+      const before = nodes([heading]);
+      for (const text of ['2026年11月15日', '11月15日', '12時30分', '0時05分', '12点30分']) {
+        const after = nodes([heading, node('done', { role: 'status', text: 'Profile saved' }), node('stamp', { text })]);
+        expect(describeDelta(before, after, false)).toEqual({
+          appeared: [{ role: 'status', text: 'Profile saved' }],
+          gone: [],
+        });
+      }
+      // A month in prose is not a date; it stays an anchor.
+      const prose = nodes([heading, node('done', { role: 'status', text: 'Profile saved' }), node('stamp', { text: '3月で書く' })]);
+      expect(describeDelta(before, prose, false).appeared).toHaveLength(2);
+    });
+
+
     it('drops a minted-id-only anchor when the opposite side has a stable result', () => {
       const before = nodes([heading, record]);
       const after = nodes([heading, canvasNode('n', mintedA)]);
