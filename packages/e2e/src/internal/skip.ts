@@ -11,7 +11,7 @@
 import { currentAttempt, type PublishedAttempt } from '@e2e-dev/core/lib/expect/attempt';
 import type { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import type { StepRecorder } from '@e2e-dev/core/lib/run/steps';
-import { CollectionError, TestError, type ErrorPhase } from '@e2e-dev/core/lib/internal/errors';
+import { CollectionError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import type { SelfSkipCause } from '@e2e-dev/core/lib/run/records';
 
 const runtimeSkipBrand: unique symbol = Symbol.for('e2e.runtimeSkip.v1');
@@ -89,18 +89,31 @@ export function parseModifierCall(first: unknown, second: unknown): ModifierCall
   };
 }
 
+/** Where a skip that reached a failure came from. */
+export type LateSkipSource = 'teardown' | 'stray' | 'settled';
+
 /** Why a skip from a teardown cannot be the verdict. */
 const LATE_SKIP = 'a test from an afterEach hook or a fixture teardown: its verdict is already reached';
-/** Why a skip from work the test did not await cannot be the verdict. */
+/** Why a skip from work the test left running cannot be the verdict. */
 const STRAY_SKIP = 'a test from a promise nobody awaited: call it in the test body or a beforeEach hook';
+/** Why a skip the engine reports outside a step cannot be the verdict. */
+const SETTLED_SKIP = 'a test from work the engine ran outside a step: call it in the test body or a beforeEach hook';
+
+/** What each source's refusal says after the call it names. */
+const LATE_SKIP_WHY: Record<LateSkipSource, string> = {
+  teardown: LATE_SKIP,
+  stray: STRAY_SKIP,
+  settled: SETTLED_SKIP,
+};
 
 /**
  * The error for a skip made once the test can no longer skip itself: from a
- * teardown, or from work its body or a hook left running unawaited.
+ * teardown, from work its body or a hook left running unawaited, or from work
+ * the engine reports once the attempt settled.
  */
-export function lateRuntimeSkipError(skip: CaughtRuntimeSkip, phase: ErrorPhase = 'afterEach'): TestError {
+export function lateRuntimeSkipError(skip: CaughtRuntimeSkip, source: LateSkipSource = 'teardown'): TestError {
   const api = skip.cause === 'fixme' ? 'test.fixme' : 'test.skip';
-  return new TestError('INVALID_ARGUMENT', `${api}() cannot ${api === 'test.fixme' ? 'mark' : 'skip'} ${phase === 'afterEach' ? LATE_SKIP : STRAY_SKIP}`);
+  return new TestError('INVALID_ARGUMENT', `${api}() cannot ${api === 'test.fixme' ? 'mark' : 'skip'} ${LATE_SKIP_WHY[source]}`);
 }
 
 /**

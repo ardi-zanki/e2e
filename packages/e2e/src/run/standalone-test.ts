@@ -24,7 +24,7 @@ import {
   classifyError, ConfigurationError, E2EError, InfrastructureError, serializeError, TestError, TestTimeoutError, type ErrorPhase, type SerializedError,
 } from '@e2e-dev/core/lib/internal/errors';
 import { lateExpectedFailureError, type ExpectedFailureInfo } from '@e2e-dev/core/lib/internal/expected-failure';
-import { attemptStep, isRuntimeSkip, lateRuntimeSkipError, type CaughtRuntimeSkip } from '../internal/skip.ts';
+import { attemptStep, isRuntimeSkip, lateRuntimeSkipError, type CaughtRuntimeSkip, type LateSkipSource } from '../internal/skip.ts';
 import { settleExpectedFailure } from './expected-failure.ts';
 import { withAbort, withTimeout } from '@e2e-dev/core/lib/internal/time';
 import { AttemptTimeout, type AttemptBudget } from '@e2e-dev/core/lib/run/budget';
@@ -222,8 +222,8 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
   /** Whether the run's turn came; a teardown before then leaves nothing to tear down. */
   let begun = false;
   let tearingDown: Promise<readonly SerializedError[]> | undefined;
-  const serialize = (cause: unknown, phase: ErrorPhase): SerializedError =>
-    serializeError(classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause), {
+  const serialize = (cause: unknown, phase: ErrorPhase, source: LateSkipSource = 'teardown'): SerializedError =>
+    serializeError(classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, source) : cause), {
       phase,
       projectRoot: config.projectRoot,
       redact: env.redact,
@@ -258,11 +258,11 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
     // failure landed, and a failure only a missing model explains implicates nothing.
     let lastVerifiedAtFailure = -1;
     let implicatesUnconfirmed = false;
-    const fail = (cause: unknown, phase: RunPhase): void => {
+    const fail = (cause: unknown, phase: RunPhase, source: LateSkipSource = 'teardown'): void => {
       // A skip that reaches a failure is never the verdict: the body's own
       // skip is caught before this, and a hook's agreeing skip is filtered at
       // its catch. A settle or a stray reports it as too late.
-      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause);
+      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, source) : cause);
       if (!isModelUnreachable(classified)) implicatesUnconfirmed = true;
       if (failure !== undefined) {
         secondaryErrors.push(serialize(classified, phase));
@@ -281,7 +281,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
     // It is classified first: a skip it carries is never the body's own, and
     // cutting the body with it would otherwise reach a skip verdict.
     strayInTurn = (cause) => {
-      const late = isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause;
+      const late = isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, 'stray') : cause;
       if (cutBody === undefined) fail(late, phase);
       else cutBody(late);
     };
@@ -309,7 +309,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
           testKind: 'test',
           assertionTimeout: config.assertionTimeout,
           toPass: config.toPass,
-          recordSecondaryError: (error) => { secondaryErrors.push(serialize(error, phase)); },
+          recordSecondaryError: (error) => { secondaryErrors.push(serialize(error, phase, 'stray')); },
           step: attemptStep(steps, budget),
           budget,
           soft,
@@ -349,11 +349,11 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
           } catch (cause) {
             const notAwaited = await abandonNotAwaited();
             if (isRuntimeSkip(cause)) throw cause;
-            for (const secondary of [...notAwaited, soft.close()]) if (secondary !== undefined) secondaryErrors.push(serialize(secondary, 'body'));
+            for (const secondary of [...notAwaited, soft.close()]) if (secondary !== undefined) secondaryErrors.push(serialize(secondary, 'body', 'stray'));
             throw cause;
           }
           const [notAwaited, ...moreNotAwaited] = await abandonNotAwaited();
-          for (const secondary of moreNotAwaited) secondaryErrors.push(serialize(secondary, 'body'));
+          for (const secondary of moreNotAwaited) secondaryErrors.push(serialize(secondary, 'body', 'stray'));
           if (notAwaited !== undefined) throw notAwaited;
           const softFailure = soft.close();
           if (softFailure !== undefined) throw softFailure;
@@ -395,7 +395,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
         try {
           await executor.settleAttempt(env.session);
         } catch (cause) {
-          fail(cause, 'body');
+          fail(cause, 'body', 'settled');
         }
       } finally {
         steps.phase = undefined;
@@ -408,7 +408,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
     const status: StandaloneTestOutcome['status'] =
       failure === undefined ? (skipped === undefined ? 'passed' : 'skipped') : classifyAttemptStatus(failure, timedOut, interrupted);
     // The verdict stands: what lands from here on is noted beside it.
-    strayInTurn = (cause) => secondaryErrors.push(serialize(cause, 'body'));
+    strayInTurn = (cause) => secondaryErrors.push(serialize(cause, 'body', 'stray'));
     let evidence: FailureEvidence | undefined;
     if (failure !== undefined && !interrupted) {
       evidence = await captureFailureEvidence({
@@ -487,7 +487,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
         // A skip after a skipped test agrees with the verdict, until a cleanup
         // failure lands first; then the skip is a second, invalid call.
         const lateSkipAgrees = (): boolean => started.skipped && errors.length === 0;
-        strayInTurn = (cause) => errors.push(serialize(cause, 'afterEach'));
+        strayInTurn = (cause) => errors.push(serialize(cause, 'afterEach', 'stray'));
         const soft = new SoftFailures();
         // As after a run's body: a soft matcher in a teardown hook finds the collection closed.
         soft.close();
@@ -512,9 +512,9 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
               if (!isRuntimeSkip(cause) || !lateSkipAgrees()) errors.push(serialize(cause, 'afterEach'));
             }
           }
-          await executor.settleAttempt(env.session).catch((cause: unknown) => errors.push(serialize(cause, 'afterEach')));
+          await executor.settleAttempt(env.session).catch((cause: unknown) => errors.push(serialize(cause, 'afterEach', 'settled')));
           publication.abort();
-          await executor.realms.leave(started.realm).catch((cause: unknown) => errors.push(serialize(cause, 'afterAll')));
+          await executor.realms.leave(started.realm).catch((cause: unknown) => errors.push(serialize(cause, 'afterAll', 'stray')));
         } finally {
           budget.end();
           steps.phase = undefined;
@@ -524,7 +524,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
           if (live !== -1) liveRuns.splice(live, 1);
         }
         return [...lateErrors, ...errors, ...retryErrors];
-      }).catch((cause: unknown) => [...lateErrors, serialize(cause, 'cleanup')]);
+      }).catch((cause: unknown) => [...lateErrors, serialize(cause, 'cleanup', 'stray')]);
     })();
     return tearingDown;
   };

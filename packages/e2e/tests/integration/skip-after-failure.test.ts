@@ -236,7 +236,7 @@ it('fails a promise the afterEach left rejected with a skip after the body skipp
       error: {
         code: 'INVALID_ARGUMENT',
         phase: 'afterEach',
-        message: 'test.skip() cannot skip a test from an afterEach hook or a fixture teardown: its verdict is already reached',
+        message: 'test.skip() cannot skip a test from a promise nobody awaited: call it in the test body or a beforeEach hook',
       },
     }],
   });
@@ -263,7 +263,33 @@ it('reports a skip the engine settles after a skipped body', () => {
       error: {
         code: 'INVALID_ARGUMENT',
         phase: 'afterEach',
-        message: 'test.skip() cannot skip a test from an afterEach hook or a fixture teardown: its verdict is already reached',
+        message: 'test.skip() cannot skip a test from work the engine ran outside a step: call it in the test body or a beforeEach hook',
+      },
+    }],
+  });
+  expect(output).not.toContain('[object Object]');
+});
+
+it('names engine work, not a stray promise, when the body settlement surfaces a skip', () => {
+  const { report, output, exitCode } = runSkipped(`
+    test('keeps a skip for the engine to settle', () => {
+      let caught;
+      try { test.skip(true, 'late'); } catch (cause) { caught = cause; }
+      globalThis.__lateSkip = caught;
+      test.skip(true, 'flag off');
+    });`, '', 0, 'async () => undefined', `async () => {
+      globalThis.__flushCalls = (globalThis.__flushCalls ?? 0) + 1;
+      if (globalThis.__flushCalls === 1) globalThis.__engineEvent({ type: 'error', error: globalThis.__lateSkip });
+    }`);
+  expect(exitCode).toBe(1);
+  expect(report.run.results[0]).toMatchObject({
+    status: 'failed',
+    attempts: [{
+      status: 'failed',
+      error: {
+        code: 'INVALID_ARGUMENT',
+        phase: 'body',
+        message: 'test.skip() cannot skip a test from work the engine ran outside a step: call it in the test body or a beforeEach hook',
       },
     }],
   });

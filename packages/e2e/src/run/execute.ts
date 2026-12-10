@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { TargetSession } from '@e2e-dev/core/lib/engine/surface';
 import type { ResolvedConfig } from '@e2e-dev/core/lib/config/resolve';
 import { classifyError, ConfigurationError, E2EError, serializeError, sanitizeRecordedText, truncateUtf8, TestError, TestTimeoutError, withHint, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
-import { attemptStep, isRuntimeSkip, lateRuntimeSkipError, type CaughtRuntimeSkip } from '../internal/skip.ts';
+import { attemptStep, isRuntimeSkip, lateRuntimeSkipError, type CaughtRuntimeSkip, type LateSkipSource } from '../internal/skip.ts';
 import { lateExpectedFailureError } from '@e2e-dev/core/lib/internal/expected-failure';
 import { settleExpectedFailure } from './expected-failure.ts';
 import type { ExecutorAttempt } from '@e2e-dev/core/lib/agent/executor';
@@ -633,11 +633,11 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
     let implicatesUnconfirmed = false;
     // The first failure is the verdict; whatever lands after it, a teardown
     // that also threw or a rejection surfacing late, is kept beside it.
-    const recordFailure = (cause: unknown, atPhase: AttemptPhase): void => {
+    const recordFailure = (cause: unknown, atPhase: AttemptPhase, source: LateSkipSource = 'teardown'): void => {
       // Any skip that reaches the recorder came too late to be the verdict:
       // the body's own skip is caught before this, and an agreeing hook skip
       // is filtered at the hook's catch below.
-      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, atPhase) : cause);
+      const classified = classifyError(isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, source) : cause);
       if (!isModelUnreachable(classified)) implicatesUnconfirmed = true;
       if (failure !== undefined) {
         secondaryErrors.push(
@@ -699,7 +699,7 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
       // only an awaited hook may skip quietly after an earlier skip. It is
       // classified before it can cut the body, since the body's catch would
       // otherwise take it for the body's own skip and reach a skip verdict.
-      const late = isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, phase) : cause;
+      const late = isRuntimeSkip(cause) ? lateRuntimeSkipError(cause, 'stray') : cause;
       if (cutBody !== undefined) {
         attemptAbort.abort();
         cutBody(late);
@@ -1009,7 +1009,7 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
       try {
         await this.settleAttempt(session);
       } catch (cause) {
-        recordFailure(cause, 'body');
+        recordFailure(cause, 'body', 'settled');
         await captureEvidence();
       }
 
@@ -1032,7 +1032,7 @@ export class TargetExecutor extends WorkerEngine implements SerialHost {
           if (!isRuntimeSkip(cause) || skipped === undefined || failure !== undefined) recordFailure(cause, 'afterEach');
         }
       }
-      await this.settleAttempt(session).catch((cause: unknown) => recordFailure(cause, 'afterEach'));
+      await this.settleAttempt(session).catch((cause: unknown) => recordFailure(cause, 'afterEach', 'settled'));
     } catch (cause) {
       recordFailure(cause, phase);
     } finally {

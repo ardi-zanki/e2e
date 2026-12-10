@@ -26,4 +26,13 @@ describe('lateRuntimeSkipError', () => {
       message: 'test.fixme() cannot mark a test from an afterEach hook or a fixture teardown: its verdict is already reached',
     });
   });
+
+  it('names work the test did not await, or the engine reported outside a step, instead of a teardown', () => {
+    expect(lateRuntimeSkipError({ reason: 'r', cause: 'explicit' }, 'stray')).toMatchObject({
+      message: 'test.skip() cannot skip a test from a promise nobody awaited: call it in the test body or a beforeEach hook',
+    });
+    expect(lateRuntimeSkipError({ reason: 'r', cause: 'fixme' }, 'settled')).toMatchObject({
+      message: 'test.fixme() cannot mark a test from work the engine ran outside a step: call it in the test body or a beforeEach hook',
+    });
+  });
 });

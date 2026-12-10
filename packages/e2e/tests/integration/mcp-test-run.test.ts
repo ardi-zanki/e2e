@@ -621,7 +621,7 @@ test('keeps a skip for the engine to settle', () => {
       const opened = await host.open({ test: 'tests/settle-skip.e2e.ts' });
       expect(opened).toContain('skipped itself');
       const closed = await host.close('done');
-      expect(closed).toContain('Cleanup (afterEach): INVALID_ARGUMENT: test.skip() cannot skip');
+      expect(closed).toContain('Cleanup (afterEach): INVALID_ARGUMENT: test.skip() cannot skip a test from work the engine ran outside a step: call it in the test body or a beforeEach hook');
     });
   });
 
