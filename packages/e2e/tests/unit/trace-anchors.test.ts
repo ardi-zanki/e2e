@@ -359,7 +359,7 @@ describe('describeDelta', () => {
 
     it('drops a CJK date or clock time when the other side holds a stable result', () => {
       const before = nodes([heading]);
-      for (const text of ['2026年11月15日', '2026年12月31日', '11月15日', '12時30分', '12时30分', '0時05分', '12点30分']) {
+      for (const text of ['2026年11月15日', '2026年12月31日', '令和8年12月31日', '26年12月31日', '11月15日', '12時30分', '12时30分', '0時05分', '12点30分', '12時30分45秒']) {
         const after = nodes([heading, node('done', { role: 'status', text: 'Profile saved' }), node('stamp', { text })]);
         expect(describeDelta(before, after, false)).toEqual({
           appeared: [{ role: 'status', text: 'Profile saved' }],
@@ -522,6 +522,13 @@ describe('deltaMismatch', () => {
     expect(holds([{ role: 'alert', text: '12时30分に終了' }], [due('a', '9时05分に終了')])).toBe(true);
     expect(holds([{ role: 'alert', text: '12時30分に終了' }], [due('a', '9時05分に終了')])).toBe(true);
     expect(holds([{ role: 'alert', text: '12点30分に終了' }], [due('a', '9点05分に終了')])).toBe(true);
+  });
+
+  it('reads an era year, a two-digit year, and seconds in a CJK alert as volatile', () => {
+    const due = (id: string, text: string) => node(id, { role: 'alert', text });
+    expect(holds([{ role: 'alert', text: '令和8年12月31日に期限切れ' }], [due('a', '令和9年1月1日に期限切れ')])).toBe(true);
+    expect(holds([{ role: 'alert', text: '26年12月31日に期限切れ' }], [due('a', '27年1月1日に期限切れ')])).toBe(true);
+    expect(holds([{ role: 'alert', text: '12時30分45秒に終了' }], [due('a', '9時05分07秒に終了')])).toBe(true);
   });
 
   it('tells a date that starts a 日間 duration apart, and a date or time inside a longer number', () => {

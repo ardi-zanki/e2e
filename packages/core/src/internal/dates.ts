@@ -12,11 +12,11 @@ export const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
 /** A clock time (`HH:MM` or `HH:MM:SS`), also with am or pm written against it (`5:42pm`); the match is the digits alone. */
 export const CLOCK_TIME = /\b\d{1,2}:\d{2}(?::\d{2})?(?=\b|[ap]\.?m\b)/i;
 
-/** A CJK calendar date (`2026年11月15日`, `11月15日`); a four-digit year is part of the match, and one that starts a 日間 duration is no date. */
-export const CJK_DATE = /(?<!\d)(?:\d{4}年)?\d{1,2}月\d{1,2}日(?!間)/;
+/** A CJK calendar date (`2026年11月15日`, `11月15日`); a year of one to four digits is part of the match, and one that starts a 日間 duration is no date. */
+export const CJK_DATE = /(?<!\d)(?:\d{1,4}年)?\d{1,2}月\d{1,2}日(?!間)/;
 
-/** A CJK clock time (`12時30分`, `12时30分`, `12点30分`), with the Japanese or either Chinese hour marker. */
-export const CJK_TIME = /(?<!\d)\d{1,2}[時时点]\d{1,2}分/;
+/** A CJK clock time (`12時30分`, `12时30分`, `12点30分`), with the Japanese or either Chinese hour marker and optional seconds. */
+export const CJK_TIME = /(?<!\d)\d{1,2}[時时点]\d{1,2}分(?:\d{1,2}秒)?/;
 
 /** A month followed by day with optional year (e.g. `October 26th`, `Sep 8, 2026`). */
 export const MONTH_DAY_DATE = new RegExp(String.raw`\b${MONTH}\s+${DAY}(?:,?\s+\d{4})?\b`, 'i');
