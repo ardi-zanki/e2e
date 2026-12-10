@@ -359,7 +359,7 @@ describe('describeDelta', () => {
 
     it('drops a CJK date or clock time when the other side holds a stable result', () => {
       const before = nodes([heading]);
-      for (const text of ['2026年11月15日', '11月15日', '12時30分', '0時05分', '12点30分']) {
+      for (const text of ['2026年11月15日', '2026年12月31日', '11月15日', '12時30分', '12时30分', '0時05分', '12点30分']) {
         const after = nodes([heading, node('done', { role: 'status', text: 'Profile saved' }), node('stamp', { text })]);
         expect(describeDelta(before, after, false)).toEqual({
           appeared: [{ role: 'status', text: 'Profile saved' }],
@@ -369,8 +369,12 @@ describe('describeDelta', () => {
       // A month in prose is not a date; it stays an anchor.
       const prose = nodes([heading, node('done', { role: 'status', text: 'Profile saved' }), node('stamp', { text: '3月で書く' })]);
       expect(describeDelta(before, prose, false).appeared).toHaveLength(2);
+      // So are a duration that starts with a date and a date or time inside a longer number.
+      for (const text of ['3月15日間の休暇', '123月15日', '123時30分']) {
+        const after = nodes([heading, node('done', { role: 'status', text: 'Profile saved' }), node('stamp', { text })]);
+        expect(describeDelta(before, after, false).appeared).toHaveLength(2);
+      }
     });
-
 
     it('drops a minted-id-only anchor when the opposite side has a stable result', () => {
       const before = nodes([heading, record]);
@@ -510,6 +514,21 @@ describe('deltaMismatch', () => {
     expect(holds([{ role: 'alert', text: 'Due October 3rd, 2026' }], [due('a', 'Due October 4th, 2027')])).toBe(true);
     expect(holds([{ role: 'alert', text: 'Due 3rd October' }], [due('a', 'Due 22nd October')])).toBe(true);
     expect(holds([{ role: 'alert', text: 'Due October 26th' }], [due('a', 'Overdue')])).toBe(false);
+  });
+
+  it('reads a CJK date that crossed a year, or a Chinese hour marker, in an alert as one placeholder', () => {
+    const due = (id: string, text: string) => node(id, { role: 'alert', text });
+    expect(holds([{ role: 'alert', text: '2026年12月31日に期限切れ' }], [due('a', '2027年1月1日に期限切れ')])).toBe(true);
+    expect(holds([{ role: 'alert', text: '12时30分に終了' }], [due('a', '9时05分に終了')])).toBe(true);
+    expect(holds([{ role: 'alert', text: '12時30分に終了' }], [due('a', '9時05分に終了')])).toBe(true);
+    expect(holds([{ role: 'alert', text: '12点30分に終了' }], [due('a', '9点05分に終了')])).toBe(true);
+  });
+
+  it('tells a date that starts a 日間 duration apart, and a date or time inside a longer number', () => {
+    const due = (id: string, text: string) => node(id, { role: 'alert', text });
+    expect(holds([{ role: 'alert', text: '3月15日間の休暇を申請しました' }], [due('a', '4月20日間の休暇を申請しました')])).toBe(false);
+    expect(holds([{ role: 'alert', text: '123月15日' }], [due('a', '124月15日')])).toBe(false);
+    expect(holds([{ role: 'alert', text: '123時30分' }], [due('a', '124時30分')])).toBe(false);
   });
 
   it('reads a clock time with am or pm written against it as volatile, as it does one with a space', () => {
