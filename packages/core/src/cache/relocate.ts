@@ -17,7 +17,7 @@
  */
 
 import type { RedactedNode } from '../agent/observation.ts';
-import { containerKey, describeTarget, parentsOf } from '../agent/actions.ts';
+import { containerKey, describeTarget, nearestContainerId, parentsOf } from '../agent/actions.ts';
 import type { TracePosition, TraceTargetDescriptor } from './trace.ts';
 
 /**
@@ -226,7 +226,9 @@ function describeNodes(nodes: ReadonlyMap<string, RedactedNode>): readonly Descr
  * cannot be told apart by waiting, and acting on either would be a guess.
  * The one exception is a recorded `position`: the recording itself found the
  * same twins and noted which one it acted on, so the same count of twins
- * resolves to the same one; any other count diverges as before.
+ * resolves to the same one; any other count diverges as before. The twins
+ * must sit in one container: a place counted across rows or cards follows
+ * whatever order they are in now, so it resolves nothing.
  */
 export function relocateDescriptor(
   descriptor: TraceTargetDescriptor,
@@ -258,7 +260,10 @@ export function relocateDescriptor(
   const twinned = descriptor.countedOnEarlierLook !== true && (countedNamed || (tier.kind === 'semantic' && descriptor.twinsWithoutTestId === true));
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
-  const positioned = position !== undefined && position.of === matches.length ? matches[position.index] : undefined;
+  const positioned =
+    position !== undefined && position.of === matches.length && !spansContainers(matches, nodes)
+      ? matches[position.index]
+      : undefined;
   if (positioned !== undefined) return { kind: 'found', id: positioned };
   return { kind: 'failed', failure: 'target-ambiguous', candidates: matches, ...(matches.length === 1 && twinned ? { twinLeft: true } : {}) };
 }
@@ -384,4 +389,17 @@ export function describePosition(
   if (ids.length < (byPlace ? 1 : 2) || ids.length > MAX_POSITIONED_TWINS) return undefined;
   const index = ids.indexOf(node.ref.id);
   return index === -1 ? undefined : { index, of: ids.length };
+}
+
+/**
+ * Whether the matched twins sit in different containers, so a recorded place
+ * is an order across rows or cards rather than a place within one control
+ * set. A place across containers follows whatever order the rows are in now,
+ * which is how a replay can press another row's same-named control.
+ */
+function spansContainers(ids: readonly string[], nodes: ReadonlyMap<string, RedactedNode>): boolean {
+  if (ids.length < 2) return false;
+  const parents = parentsOf(nodes);
+  const first = nearestContainerId(ids[0]!, nodes, parents);
+  return ids.some((id) => nearestContainerId(id, nodes, parents) !== first);
 }

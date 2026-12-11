@@ -39,6 +39,16 @@ describe('describePosition', () => {
     );
     expect(describePosition(rows.get('d2')!, 'Beta', rows)).toBeUndefined();
   });
+
+  it('still records a place across rows, which replay refuses', () => {
+    const rows = screen(
+      { ref: { id: 'r1', revision: 'r' }, role: 'row', children: [button('d1', 'Suspend')] },
+      button('d1', 'Suspend'),
+      { ref: { id: 'r2', revision: 'r' }, role: 'row', children: [button('d2', 'Suspend')] },
+      button('d2', 'Suspend'),
+    );
+    expect(describePosition(rows.get('d2')!, undefined, rows)).toEqual({ index: 1, of: 2 });
+  });
 });
 
 describe('relocation with a recorded position', () => {
@@ -81,6 +91,41 @@ describe('relocation with a recorded position', () => {
       candidates: ['q'],
       twinLeft: true,
     });
+  });
+
+  it('hands off a recorded position that spans different rows, even at the same count', () => {
+    const rows = screen(
+      { ref: { id: 'r1', revision: 'r' }, role: 'row', children: [button('d1', 'Suspend')] },
+      button('d1', 'Suspend'),
+      { ref: { id: 'r2', revision: 'r' }, role: 'row', children: [button('d2', 'Suspend')] },
+      button('d2', 'Suspend'),
+    );
+    expect(relocateDescriptor({ role: 'button', name: 'Suspend', position: { index: 1, of: 2 } }, rows)).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['d1', 'd2'],
+    });
+  });
+
+  it('hands off a recorded position whose container key matches twins in different rows', () => {
+    const glyph = (id: string): SemanticNode => ({ ref: { id, revision: 'r' }, role: 'button', name: 'Archive', text: '×' });
+    const rows = screen(
+      { ref: { id: 'r1', revision: 'r' }, role: 'row', children: [glyph('d1')] },
+      glyph('d1'),
+      { ref: { id: 'r2', revision: 'r' }, role: 'row', children: [glyph('d2')] },
+      glyph('d2'),
+    );
+    expect(relocateDescriptor({ role: 'button', name: 'Archive', within: '×', position: { index: 1, of: 2 } }, rows)).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['d1', 'd2'],
+    });
+  });
+
+  it('still relocates a place among twins inside one container', () => {
+    const row: SemanticNode = { ref: { id: 'r1', revision: 'r' }, role: 'row', children: [button('a'), button('b')] };
+    const rows = screen(row, button('a'), button('b'));
+    expect(relocateDescriptor({ role: 'button', name: 'Set up', position: { index: 1, of: 2 } }, rows)).toEqual({ kind: 'found', id: 'b' });
   });
 
   it('still relocates a lone match the recording saw alone', () => {
