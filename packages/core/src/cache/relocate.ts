@@ -50,8 +50,9 @@ export type RelocationResult =
    * or one or more once the test id an earlier look found the node by is gone. Each is as likely a twin, so no other
    * evidence settles it and no candidate may be picked. A replay that looks again keeps the mark on later looks of that
    * relocation. `crossContainer` marks a recorded place that cannot be followed: the recording counted it across rows or
-   * cards, the live twins no longer share one container, or the recording is older than the proof that they did. No
-   * coordinate or screen-scroll fallback may settle it, and waiting cannot make it true, so a replay hands off at once.
+   * cards, the live twins no longer share one container, the recording is older than the proof that they did, or a
+   * test-id position reaches a different semantic match set. No coordinate or screen-scroll fallback may settle it,
+   * and waiting cannot make it true, so a replay hands off at once.
    */
   | {
       readonly kind: 'failed';
@@ -240,8 +241,10 @@ function describeNodes(nodes: ReadonlyMap<string, RedactedNode>): readonly Descr
  * must not have been split across containers when recorded
  * (`sharedContainer`) and must not be split now: a place counted across rows
  * or cards is an order that follows whatever order they are in today, so it
- * resolves nothing, and a recording too old to carry that proof hands off
- * rather than guess.
+ * resolves nothing. The proof belongs to the tier that supplied the count;
+ * after a test id changes, semantic twins need their own recording-time
+ * evidence (`twinsWithoutTestId`), and a strict-tier position cannot choose
+ * among them.
  */
 export function relocateDescriptor(
   descriptor: TraceTargetDescriptor,
@@ -276,11 +279,15 @@ export function relocateDescriptor(
   const countedNamed =
     tier.kind === 'strict' && position !== undefined && position.of > 1 && !toldByText && !descriptorTiers(descriptor).some(matchesByPlace);
   const earlierLookProven = descriptor.countedOnEarlierLook === true && position?.sharedContainer === true;
-  const unprovenPosition = position !== undefined && position.of > 1 && position.sharedContainer !== true;
-  const twinned =
-    (countedNamed && !earlierLookProven) ||
-    (tier.kind === 'semantic' &&
-      (unprovenPosition || (descriptor.countedOnEarlierLook !== true && descriptor.twinsWithoutTestId === true)));
+  // A position was counted on the strict tier while the test id matched. Its
+  // container proof says nothing about the semantic candidates after that id
+  // churns. Only `twinsWithoutTestId`, recorded from the semantic tier, can
+  // say whether a lone semantic match may be the wrong control.
+  const semanticTwinned =
+    tier.kind === 'semantic' &&
+    descriptor.twinsWithoutTestId === true &&
+    (descriptor.countedOnEarlierLook !== true || position !== undefined);
+  const twinned = (countedNamed && !earlierLookProven) || semanticTwinned;
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
   // A place recorded across containers, or stored before the recorder proved
@@ -288,17 +295,21 @@ export function relocateDescriptor(
   // matches have since split across containers, whatever their count: the
   // order it follows is across rows now.
   const crossContainer =
-    position !== undefined &&
-    position.of > 1 &&
-    (position.sharedContainer !== true || spansContainers(matches, nodes));
+    tier.kind === 'semantic'
+      ? (position !== undefined && position.of > 1 && matches.length > 1) || semanticTwinned
+      : position !== undefined &&
+        position.of > 1 &&
+        (position.sharedContainer !== true || spansContainers(matches, nodes));
   const positioned =
-    position !== undefined && position.of === matches.length && !crossContainer ? matches[position.index] : undefined;
+    tier.kind !== 'semantic' && position !== undefined && position.of === matches.length && !crossContainer
+      ? matches[position.index]
+      : undefined;
   if (positioned !== undefined) return { kind: 'found', id: positioned };
   return {
     kind: 'failed',
     failure: 'target-ambiguous',
     candidates: matches,
-    ...(matches.length === 1 && twinned ? { twinLeft: true } : {}),
+    ...(twinned ? { twinLeft: true } : {}),
     ...(crossContainer ? { crossContainer: true } : {}),
   };
 }

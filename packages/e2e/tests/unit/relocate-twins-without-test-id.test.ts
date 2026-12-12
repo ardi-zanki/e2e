@@ -56,6 +56,7 @@ describe('relocation of a target recorded with twins beside its test id', () => 
       failure: 'target-ambiguous',
       candidates: ['b'],
       twinLeft: true,
+      crossContainer: true,
     });
   });
 
@@ -64,11 +65,17 @@ describe('relocation of a target recorded with twins beside its test id', () => 
     expect(relocateDescriptor(twinned, screen(button('b', 'setup-secondary'), button('a', 'setup-primary')))).toEqual({ kind: 'found', id: 'a' });
   });
 
-  it('still re-finds by text a control counted among a shared test id once the ids change, as main does', () => {
+  it('re-finds a nameless text-distinct control after its test id changes', () => {
     const textButton = (id: string, text: string, testId: string): SemanticNode => ({ ref: { id, revision: 'r' }, role: 'button', text, testId });
     // Recorded as the first of two buttons sharing test id `dup`; their text told them apart all along.
     const preview = { role: 'button', text: 'Preview', testId: 'dup', position: { index: 0, of: 2, sharedContainer: true as const } };
     expect(relocateDescriptor(preview, screen(textButton('a', 'Preview', 'new-1'), textButton('b', 'Publish', 'new-2')))).toEqual({ kind: 'found', id: 'a' });
+    expect(
+      relocateDescriptor(
+        { ...preview, position: { index: 0, of: 2 } },
+        screen(textButton('a', 'Preview', 'new-1'), textButton('b', 'Publish', 'new-2')),
+      ),
+    ).toEqual({ kind: 'found', id: 'a' });
   });
 
   it('finds the one left of two controls sharing a test id when it shows the recorded text, and stops on the other', () => {
@@ -100,50 +107,7 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
     });
   });
 
-  it('refuses a lone semantic match for an unproven place after a test id churn', () => {
-    expect(
-      relocateDescriptor(
-        {
-          role: 'button',
-          name: 'Set up',
-          testId: 'setup-a',
-          position: { index: 1, of: 2 },
-          twinsWithoutTestId: true,
-          countedOnEarlierLook: true,
-        },
-        screen(button('b', 'setup-b')),
-      ),
-    ).toEqual({
-      kind: 'failed',
-      failure: 'target-ambiguous',
-      candidates: ['b'],
-      twinLeft: true,
-      crossContainer: true,
-    });
-  });
-
-  it('refuses a lone semantic match for an unproven place without an earlier look', () => {
-    expect(
-      relocateDescriptor(
-        {
-          role: 'button',
-          name: 'Set up',
-          testId: 'setup-a',
-          position: { index: 1, of: 2 },
-          twinsWithoutTestId: true,
-        },
-        screen(button('b', 'setup-b')),
-      ),
-    ).toEqual({
-      kind: 'failed',
-      failure: 'target-ambiguous',
-      candidates: ['b'],
-      twinLeft: true,
-      crossContainer: true,
-    });
-  });
-
-  it('still finds a lone semantic match for a place proven inside one container', () => {
+  it('refuses a lone semantic twin after test id churn even when the strict place was proven in one container', () => {
     expect(
       relocateDescriptor(
         {
@@ -156,7 +120,55 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
         },
         screen(button('b', 'setup-b')),
       ),
-    ).toEqual({ kind: 'found', id: 'b' });
+    ).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['b'],
+      twinLeft: true,
+      crossContainer: true,
+    });
+  });
+
+  it('does not use a strict position to choose among multiple semantic twins after test id churn', () => {
+    expect(
+      relocateDescriptor(
+        {
+          role: 'button',
+          name: 'Set up',
+          testId: 'setup-a',
+          position: { index: 1, of: 2, sharedContainer: true },
+          twinsWithoutTestId: true,
+        },
+        screen(button('b', 'setup-b'), button('c', 'setup-c')),
+      ),
+    ).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['b', 'c'],
+      twinLeft: true,
+      crossContainer: true,
+    });
+  });
+
+  it('refuses a lone semantic twin without an earlier look', () => {
+    expect(
+      relocateDescriptor(
+        {
+          role: 'button',
+          name: 'Set up',
+          testId: 'setup-a',
+          position: { index: 1, of: 2 },
+          twinsWithoutTestId: true,
+        },
+        screen(button('b', 'setup-b')),
+      ),
+    ).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['b'],
+      twinLeft: true,
+      crossContainer: true,
+    });
   });
 
   it('still finds a lone match for twins its other fields matched', () => {

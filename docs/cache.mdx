@@ -189,7 +189,10 @@ across preview URLs that share an `app.identity`.
   recordings carried that proof, hands the step off before acting. A point
   tap does not fall back to the recorded pixel, a scroll does not fall back
   to the viewport, and the step does not wait for a count that cannot make
-  the place safe.
+  the place safe. This proof applies only to the matching tier that supplied
+  the count. If a test ID changes, a position from the test-ID tier cannot
+  choose among semantic matches; a unique semantic match can still be used
+  when the recording did not show semantic twins.
 </Accordion>
 
 ## Why a step was not replayed

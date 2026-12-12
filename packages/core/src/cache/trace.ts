@@ -134,6 +134,8 @@ export interface TracePosition {
    * Absent when the recording could not prove it, including every place
    * recorded before this field and every place counted across rows or cards:
    * replay hands off rather than follow an order the rows may have changed.
+   * This proof applies only to the tier that supplied the count; it does not
+   * prove that semantic candidates after a test id changes are the same set.
    */
   readonly sharedContainer?: true;
 }
@@ -173,10 +175,9 @@ export interface TraceTargetDescriptor {
    * earlier action of the same step had already run from: one look, several
    * actions. That action may have removed or added a twin, so replay refuses
    * a lone match for a `position` of more than one that lacks the
-   * shared-container proof (`sharedContainer`). The proof still lets the lone
-   * match stand: it is inside the recorded control set, not another row's
-   * same-named one. A `twinsWithoutTestId` count keeps its earlier behavior
-   * unless it rides with such an unproven `position`.
+   * shared-container proof (`sharedContainer`). On semantic fallback after a
+   * test id changes, the proof cannot establish that the semantic candidates
+   * were the counted twins; `twinsWithoutTestId` carries that tier's evidence.
    */
   readonly countedOnEarlierLook?: true;
   /**
