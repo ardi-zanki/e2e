@@ -33,7 +33,9 @@ export const REPLAY_POLICY_VERSION = 'conservative/6';
  * addressed (`ScrollAction.spans`) to scroll as the viewport does once it
  * cannot be re-found: scrolling the main list and scrolling the screen are
  * the same gesture, while a smaller region that vanished is gone. A list
- * refused as the twin of one the recording saw (`twinLeft`) is not lost.
+ * refused as the twin of one the recording saw (`twinLeft`) is not lost, nor
+ * is one whose recorded place spans containers (`crossContainer`): scrolling
+ * the viewport would move whichever twin is there now.
  */
 export const MAIN_LIST_SHARE = 0.5;
 
@@ -47,9 +49,17 @@ export type RelocationResult =
    * `twinLeft` marks named matches refused as twins of the recorded node: one match where the recording saw twins of it,
    * or one or more once the test id an earlier look found the node by is gone. Each is as likely a twin, so no other
    * evidence settles it and no candidate may be picked. A replay that looks again keeps the mark on later looks of that
-   * relocation.
+   * relocation. `crossContainer` marks a recorded place that cannot be followed: the recording counted it across rows or
+   * cards, the live twins no longer share one container, or the recording is older than the proof that they did. No
+   * coordinate or screen-scroll fallback may settle it, and waiting cannot make it true, so a replay hands off at once.
    */
-  | { readonly kind: 'failed'; readonly failure: 'target-ambiguous'; readonly candidates: readonly string[]; readonly twinLeft?: true };
+  | {
+      readonly kind: 'failed';
+      readonly failure: 'target-ambiguous';
+      readonly candidates: readonly string[];
+      readonly twinLeft?: true;
+      readonly crossContainer?: true;
+    };
 
 export type DescriptorField = keyof TraceTargetDescriptor;
 
@@ -227,8 +237,11 @@ function describeNodes(nodes: ReadonlyMap<string, RedactedNode>): readonly Descr
  * The one exception is a recorded `position`: the recording itself found the
  * same twins and noted which one it acted on, so the same count of twins
  * resolves to the same one; any other count diverges as before. The twins
- * must sit in one container: a place counted across rows or cards follows
- * whatever order they are in now, so it resolves nothing.
+ * must not have been split across containers when recorded
+ * (`sharedContainer`) and must not be split now: a place counted across rows
+ * or cards is an order that follows whatever order they are in today, so it
+ * resolves nothing, and a recording too old to carry that proof hands off
+ * rather than guess.
  */
 export function relocateDescriptor(
   descriptor: TraceTargetDescriptor,
@@ -260,12 +273,24 @@ export function relocateDescriptor(
   const twinned = descriptor.countedOnEarlierLook !== true && (countedNamed || (tier.kind === 'semantic' && descriptor.twinsWithoutTestId === true));
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
+  // A place recorded across containers, or stored before the recorder proved
+  // one, is an order no count can make trustworthy. Nor is one whose live
+  // twins have since split across containers: the count matches, but the
+  // order it follows is across rows now.
+  const crossContainer =
+    position !== undefined &&
+    position.of > 1 &&
+    (position.sharedContainer !== true || (position.of === matches.length && spansContainers(matches, nodes)));
   const positioned =
-    position !== undefined && position.of === matches.length && !spansContainers(matches, nodes)
-      ? matches[position.index]
-      : undefined;
+    position !== undefined && position.of === matches.length && !crossContainer ? matches[position.index] : undefined;
   if (positioned !== undefined) return { kind: 'found', id: positioned };
-  return { kind: 'failed', failure: 'target-ambiguous', candidates: matches, ...(matches.length === 1 && twinned ? { twinLeft: true } : {}) };
+  return {
+    kind: 'failed',
+    failure: 'target-ambiguous',
+    candidates: matches,
+    ...(matches.length === 1 && twinned ? { twinLeft: true } : {}),
+    ...(crossContainer ? { crossContainer: true } : {}),
+  };
 }
 
 /**
@@ -388,7 +413,26 @@ export function describePosition(
   const ids = byPlace ? tierMatches(loosest, candidatesWithin(within, nodes)) : matchingIds(probe, nodes).ids;
   if (ids.length < (byPlace ? 1 : 2) || ids.length > MAX_POSITIONED_TWINS) return undefined;
   const index = ids.indexOf(node.ref.id);
-  return index === -1 ? undefined : { index, of: ids.length };
+  if (index === -1) return undefined;
+  // Prove the place now: a count across rows or cards is an order the next
+  // screen may render the other way, and replay must not follow it. A pair
+  // with no nearest container is not split across rows, so the proof holds.
+  return {
+    index,
+    of: ids.length,
+    ...(ids.length > 1 && sharesContainer(ids, nodes) ? { sharedContainer: true } : {}),
+  };
+}
+
+/**
+ * Whether the listed twins were not split across containers: every one has
+ * the same nearest container, or none has one. Two controls across rows or
+ * cards are an order the next screen may render the other way.
+ */
+function sharesContainer(ids: readonly string[], nodes: ReadonlyMap<string, RedactedNode>): boolean {
+  const parents = parentsOf(nodes);
+  const first = nearestContainerId(ids[0]!, nodes, parents);
+  return ids.every((id) => nearestContainerId(id, nodes, parents) === first);
 }
 
 /**
@@ -398,8 +442,5 @@ export function describePosition(
  * which is how a replay can press another row's same-named control.
  */
 function spansContainers(ids: readonly string[], nodes: ReadonlyMap<string, RedactedNode>): boolean {
-  if (ids.length < 2) return false;
-  const parents = parentsOf(nodes);
-  const first = nearestContainerId(ids[0]!, nodes, parents);
-  return ids.some((id) => nearestContainerId(id, nodes, parents) !== first);
+  return ids.length > 1 && !sharesContainer(ids, nodes);
 }

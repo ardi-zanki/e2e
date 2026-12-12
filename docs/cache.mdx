@@ -183,9 +183,13 @@ across preview URLs that share an `app.identity`.
 - Unnamed controls are matched by their position inside their named row,
   list item, or group. If a test ID changes, e2e falls back to role and name
   when that match is unambiguous.
-- Available from `e2e` 0.27.0, a repeated control that is the first text in
-  its row, or a glyph that gives every row the same key, has no row to be
-  placed in: the step hands off before acting on another row.
+- Available from `e2e` 0.27.0, a recorded place is used only when the
+  recording proved its controls sat together: in one row, card, or group, or
+  with no container above them. A place counted across rows, or stored before
+  recordings carried that proof, hands the step off before acting. A point
+  tap does not fall back to the recorded pixel, a scroll does not fall back
+  to the viewport, and the step does not wait for a count that cannot make
+  the place safe.
 </Accordion>
 
 ## Why a step was not replayed

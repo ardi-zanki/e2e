@@ -128,6 +128,14 @@ export interface TraceProvenance {
 export interface TracePosition {
   readonly index: number;
   readonly of: number;
+  /**
+   * Set when the counted twins were not split across containers when the
+   * place was recorded: they shared their nearest one, or none had one.
+   * Absent when the recording could not prove it, including every place
+   * recorded before this field and every place counted across rows or cards:
+   * replay hands off rather than follow an order the rows may have changed.
+   */
+  readonly sharedContainer?: true;
 }
 
 export interface TraceTargetDescriptor {
@@ -145,8 +153,10 @@ export interface TraceTargetDescriptor {
    * screen (one unlabeled "Set up" per card): which of them the target was.
    * A target only a minted test id identifies records it even alone.
    * Replay honors it only when the live screen shows exactly as many in one
-   * container, so a twin that appeared, vanished, or moved to another row
-   * still diverges instead of guessing.
+   * container, and only when the recording proved the twins shared one
+   * container (`sharedContainer`); a twin that appeared, vanished, moved to
+   * another row, or was counted across rows still diverges instead of
+   * guessing.
    */
   readonly position?: TracePosition;
   /**
