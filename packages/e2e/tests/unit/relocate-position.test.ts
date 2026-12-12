@@ -162,6 +162,24 @@ describe('relocation with a recorded position', () => {
     });
   });
 
+  it('hands off a proven place whose live matches split across rows at a new count', () => {
+    const rows = screen(
+      { ref: { id: 'r1', revision: 'r' }, role: 'row', children: [button('d1', 'Suspend')] },
+      button('d1', 'Suspend'),
+      { ref: { id: 'r2', revision: 'r' }, role: 'row', children: [button('d2', 'Suspend'), button('d3', 'Suspend')] },
+      button('d2', 'Suspend'),
+      button('d3', 'Suspend'),
+    );
+    expect(
+      relocateDescriptor({ role: 'button', name: 'Suspend', position: { index: 1, of: 2, sharedContainer: true } }, rows),
+    ).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['d1', 'd2', 'd3'],
+      crossContainer: true,
+    });
+  });
+
   it('still relocates a place among twins inside one container', () => {
     const row: SemanticNode = { ref: { id: 'r1', revision: 'r' }, role: 'row', children: [button('a'), button('b')] };
     const rows = screen(row, button('a'), button('b'));

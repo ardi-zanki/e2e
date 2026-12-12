@@ -275,12 +275,12 @@ export function relocateDescriptor(
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
   // A place recorded across containers, or stored before the recorder proved
   // one, is an order no count can make trustworthy. Nor is one whose live
-  // twins have since split across containers: the count matches, but the
+  // matches have since split across containers, whatever their count: the
   // order it follows is across rows now.
   const crossContainer =
     position !== undefined &&
     position.of > 1 &&
-    (position.sharedContainer !== true || (position.of === matches.length && spansContainers(matches, nodes)));
+    (position.sharedContainer !== true || spansContainers(matches, nodes));
   const positioned =
     position !== undefined && position.of === matches.length && !crossContainer ? matches[position.index] : undefined;
   if (positioned !== undefined) return { kind: 'found', id: positioned };

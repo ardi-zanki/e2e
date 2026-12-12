@@ -445,6 +445,29 @@ describe('replayTrace: a recorded place across containers', () => {
     expect(host.observations).toBe(1);
   });
 
+  it('hands a point tap off at once when the live matches split across rows at a new count', async () => {
+    // Recorded as one of two twins in a row; the row now holds two of the three matches.
+    const third = reserve('c', 600);
+    const host = makeHost({
+      nodes: [
+        ...row('r1', reserve('a', 0)),
+        { ref: { id: 'r2', revision: 'r1' }, role: 'row', children: [reserve('b', 200), third] },
+        reserve('b', 200),
+        third,
+      ],
+    });
+    const pin: RecordedAction = {
+      name: 'tapAt',
+      summary: 'tap the point (300, 50)',
+      point: { x: 300, y: 50 },
+      viewport: VIEWPORT,
+      within: { target: { role: 'button', name: 'Reserve now', position: { index: 1, of: 2, sharedContainer: true } }, fx: 0.5, fy: 0.5 },
+    };
+    expect(await replayTrace(host, trace([pin]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).toEqual([]);
+    expect(host.observations).toBe(1);
+  });
+
   it('hands a scroll on a full-screen pane off instead of scrolling the viewport for it', async () => {
     const list: SemanticNode = { ref: { id: 'l2', revision: 'r1' }, role: 'list', name: 'Ledger', rect: { x: 0, y: 0, width: 1280, height: 600 } };
     const host = makeHost({ nodes: [list] });
