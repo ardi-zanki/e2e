@@ -459,6 +459,28 @@ describe('replayTrace: a recorded place across containers', () => {
     expect(host.observations).toBe(1);
   });
 
+  it('hands a batched press off when a changed test id leaves a lone semantic match', async () => {
+    // The recording counted two same-named controls in different rows; only
+    // the other row survives on replay, under a new test id.
+    const survivor = { ...reserve('b', 200), testId: 'reserve-b' };
+    const host = makeHost({ nodes: [...row('r2', survivor)] });
+    const press: RecordedAction = {
+      name: 'tap',
+      summary: 'tap button "Reserve now" (1 of 2)',
+      target: {
+        role: 'button',
+        name: 'Reserve now',
+        testId: 'reserve-a',
+        position: { index: 0, of: 2 },
+        twinsWithoutTestId: true,
+        countedOnEarlierLook: true,
+      },
+    };
+    expect(await replayTrace(host, trace([press]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).toEqual([]);
+    expect(host.observations).toBe(1);
+  });
+
   it('hands a point tap off at once when the live matches split across rows at a new count', async () => {
     // Recorded as one of two twins in a row; the row now holds two of the three matches.
     const third = reserve('c', 600);

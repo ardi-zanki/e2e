@@ -100,6 +100,65 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
     });
   });
 
+  it('refuses a lone semantic match for an unproven place after a test id churn', () => {
+    expect(
+      relocateDescriptor(
+        {
+          role: 'button',
+          name: 'Set up',
+          testId: 'setup-a',
+          position: { index: 1, of: 2 },
+          twinsWithoutTestId: true,
+          countedOnEarlierLook: true,
+        },
+        screen(button('b', 'setup-b')),
+      ),
+    ).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['b'],
+      twinLeft: true,
+      crossContainer: true,
+    });
+  });
+
+  it('refuses a lone semantic match for an unproven place without an earlier look', () => {
+    expect(
+      relocateDescriptor(
+        {
+          role: 'button',
+          name: 'Set up',
+          testId: 'setup-a',
+          position: { index: 1, of: 2 },
+          twinsWithoutTestId: true,
+        },
+        screen(button('b', 'setup-b')),
+      ),
+    ).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['b'],
+      twinLeft: true,
+      crossContainer: true,
+    });
+  });
+
+  it('still finds a lone semantic match for a place proven inside one container', () => {
+    expect(
+      relocateDescriptor(
+        {
+          role: 'button',
+          name: 'Set up',
+          testId: 'setup-a',
+          position: { index: 1, of: 2, sharedContainer: true },
+          twinsWithoutTestId: true,
+          countedOnEarlierLook: true,
+        },
+        screen(button('b', 'setup-b')),
+      ),
+    ).toEqual({ kind: 'found', id: 'b' });
+  });
+
   it('still finds a lone match for twins its other fields matched', () => {
     expect(relocateDescriptor({ role: 'button', name: 'Set up', testId: 'setup-a', twinsWithoutTestId: true, countedOnEarlierLook: true }, screen(button('b', 'setup-b')))).toEqual({
       kind: 'found',

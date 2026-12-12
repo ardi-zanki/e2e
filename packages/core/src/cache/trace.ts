@@ -171,11 +171,12 @@ export interface TraceTargetDescriptor {
   /**
    * Set when `position` or `twinsWithoutTestId` was counted on the look an
    * earlier action of the same step had already run from: one look, several
-   * actions. That action may have removed or added a twin, so replay does
-   * not stop on a lone match for this count and matches as it did before the
-   * count was trusted, except for a `position` whose twins the recording
-   * proved shared one container (`sharedContainer`): a lone match there is
-   * still inside the recorded control set, not another row's same-named one.
+   * actions. That action may have removed or added a twin, so replay refuses
+   * a lone match for a `position` of more than one that lacks the
+   * shared-container proof (`sharedContainer`). The proof still lets the lone
+   * match stand: it is inside the recorded control set, not another row's
+   * same-named one. A `twinsWithoutTestId` count keeps its earlier behavior
+   * unless it rides with such an unproven `position`.
    */
   readonly countedOnEarlierLook?: true;
   /**
