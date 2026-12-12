@@ -90,12 +90,27 @@ describe('relocation of a target recorded with twins beside its test id', () => 
 });
 
 describe('a count taken on a look an earlier action of the step ran from', () => {
-  it('does not stop a lone match, so the step replays as main replays it', () => {
-    expect(relocateDescriptor({ role: 'button', name: 'Set up', position: { index: 1, of: 2 }, countedOnEarlierLook: true }, screen(button('b')))).toEqual({ kind: 'found', id: 'b' });
+  it('refuses a lone match for a place without the shared-container proof', () => {
+    expect(relocateDescriptor({ role: 'button', name: 'Set up', position: { index: 1, of: 2 }, countedOnEarlierLook: true }, screen(button('b')))).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['b'],
+      twinLeft: true,
+      crossContainer: true,
+    });
+  });
+
+  it('still finds a lone match for twins its other fields matched', () => {
     expect(relocateDescriptor({ role: 'button', name: 'Set up', testId: 'setup-a', twinsWithoutTestId: true, countedOnEarlierLook: true }, screen(button('b', 'setup-b')))).toEqual({
       kind: 'found',
       id: 'b',
     });
+  });
+
+  it('still finds the lone match of a place proven inside one container', () => {
+    expect(
+      relocateDescriptor({ role: 'button', name: 'Set up', position: { index: 1, of: 2, sharedContainer: true }, countedOnEarlierLook: true }, screen(button('b'))),
+    ).toEqual({ kind: 'found', id: 'b' });
   });
 
   it('still picks by a count that matches, as main does', () => {

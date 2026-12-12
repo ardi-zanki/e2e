@@ -445,6 +445,20 @@ describe('replayTrace: a recorded place across containers', () => {
     expect(host.observations).toBe(1);
   });
 
+  it('hands a batched press off when its count came from an earlier look across rows', async () => {
+    // One look queued an unrelated action and the first row's press; only the
+    // other row's same-named control is left on replay.
+    const host = makeHost({ nodes: [...row('r2', reserve('b', 200))] });
+    const press: RecordedAction = {
+      name: 'tap',
+      summary: 'tap button "Reserve now" (1 of 2)',
+      target: { role: 'button', name: 'Reserve now', position: { index: 0, of: 2 }, countedOnEarlierLook: true },
+    };
+    expect(await replayTrace(host, trace([press]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).toEqual([]);
+    expect(host.observations).toBe(1);
+  });
+
   it('hands a point tap off at once when the live matches split across rows at a new count', async () => {
     // Recorded as one of two twins in a row; the row now holds two of the three matches.
     const third = reserve('c', 600);
@@ -469,8 +483,15 @@ describe('replayTrace: a recorded place across containers', () => {
   });
 
   it('hands a scroll on a full-screen pane off instead of scrolling the viewport for it', async () => {
-    const list: SemanticNode = { ref: { id: 'l2', revision: 'r1' }, role: 'list', name: 'Ledger', rect: { x: 0, y: 0, width: 1280, height: 600 } };
-    const host = makeHost({ nodes: [list] });
+    // Two live panes with the recorded name: the place matches at its count,
+    // but without a container proof it cannot tell them apart. Only the
+    // cross-container refusal stops the viewport scroll here; a lone list
+    // would be refused as a twin as well, masking it.
+    const panes: SemanticNode[] = [
+      { ref: { id: 'l1', revision: 'r1' }, role: 'list', name: 'Ledger', rect: { x: 0, y: 0, width: 1280, height: 600 } },
+      { ref: { id: 'l2', revision: 'r1' }, role: 'list', name: 'Ledger', rect: { x: 1280, y: 0, width: 1280, height: 600 } },
+    ];
+    const host = makeHost({ nodes: panes });
     const scroll: RecordedAction = {
       name: 'scroll',
       summary: 'scroll down',

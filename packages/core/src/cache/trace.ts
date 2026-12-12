@@ -172,8 +172,10 @@ export interface TraceTargetDescriptor {
    * Set when `position` or `twinsWithoutTestId` was counted on the look an
    * earlier action of the same step had already run from: one look, several
    * actions. That action may have removed or added a twin, so replay does
-   * not stop on a lone match for this count and matches as it did before
-   * the count was trusted.
+   * not stop on a lone match for this count and matches as it did before the
+   * count was trusted, except for a `position` whose twins the recording
+   * proved shared one container (`sharedContainer`): a lone match there is
+   * still inside the recorded control set, not another row's same-named one.
    */
   readonly countedOnEarlierLook?: true;
   /**

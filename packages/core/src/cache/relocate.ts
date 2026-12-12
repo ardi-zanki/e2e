@@ -257,7 +257,10 @@ export function relocateDescriptor(
   // place belongs to the shape tier, `describePosition`), and the semantic
   // tier when the fields beside the test id matched other controls; a count
   // taken on the strict tier says nothing about the semantic one. A count
-  // taken on a look an earlier action of the step changed proves nothing.
+  // taken on a look an earlier action of the step ran from may have changed,
+  // so it proves nothing about a lone match — unless the recording proved the
+  // twins shared one container, where a lone match is still inside the
+  // recorded control set, not another row's same-named control.
   // The strict tier of a nameless target with a test id ignores its text, so
   // its count may cover controls the text tells apart: a lone match showing
   // the recorded text is the node, unless the recording saw that text twice.
@@ -270,7 +273,10 @@ export function relocateDescriptor(
     describeNodes(nodes).find((candidate) => candidate.id === matches[0])?.descriptor.text === descriptor.text;
   const countedNamed =
     tier.kind === 'strict' && position !== undefined && position.of > 1 && !toldByText && !descriptorTiers(descriptor).some(matchesByPlace);
-  const twinned = descriptor.countedOnEarlierLook !== true && (countedNamed || (tier.kind === 'semantic' && descriptor.twinsWithoutTestId === true));
+  const earlierLookProven = descriptor.countedOnEarlierLook === true && position?.sharedContainer === true;
+  const twinned =
+    (countedNamed && !earlierLookProven) ||
+    (descriptor.countedOnEarlierLook !== true && tier.kind === 'semantic' && descriptor.twinsWithoutTestId === true);
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
   // A place recorded across containers, or stored before the recorder proved
