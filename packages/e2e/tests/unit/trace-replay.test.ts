@@ -459,6 +459,22 @@ describe('replayTrace: a recorded place across containers', () => {
     expect(host.calls).toEqual([]);
     expect(host.observations).toBe(1);
   });
+
+  it('hands a scrollUntil on a full-screen pane off instead of searching the whole screen for it', async () => {
+    const list: SemanticNode = { ref: { id: 'l2', revision: 'r1' }, role: 'list', name: 'Ledger', rect: { x: 0, y: 0, width: 1280, height: 600 } };
+    const host = makeHost({ nodes: [list] });
+    const scroll: RecordedAction = {
+      name: 'scrollUntil',
+      summary: 'scroll down until "Row 333" shows',
+      text: 'Row 333',
+      direction: 'down',
+      target: { role: 'list', name: 'Ledger', position: { index: 0, of: 2 } },
+      spans: 0.9,
+    };
+    expect(await replayTrace(host, trace([scroll]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).toEqual([]);
+    expect(host.observations).toBe(1);
+  });
 });
 
 describe('replayTrace: the recorded control is gone and a twin is left', () => {

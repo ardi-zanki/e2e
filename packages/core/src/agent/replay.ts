@@ -443,8 +443,14 @@ export async function replayTrace(
           }
           const relocated = await relocate(host, planned.list.descriptor, look);
           if (relocated.kind === 'found') await host.actions.scrollUntil(planned.text, planned.direction, { id: relocated.id });
-          else if ((planned.list.spans ?? 0) >= MAIN_LIST_SHARE) await host.actions.scrollUntil(planned.text, planned.direction);
-          else return stop(relocated.failure);
+          // A place counted across containers is no lost main list: searching
+          // the whole screen would page whichever list is there now.
+          else if (
+            (relocated.failure === 'target-ambiguous' && relocated.crossContainer === true) ||
+            (planned.list.spans ?? 0) < MAIN_LIST_SHARE
+          )
+            return stop(relocated.failure);
+          else await host.actions.scrollUntil(planned.text, planned.direction);
           break;
         }
         case 'drag': {
