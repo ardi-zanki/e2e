@@ -288,7 +288,11 @@ export function relocateDescriptor(
     descriptor.twinsWithoutTestId === true &&
     (descriptor.countedOnEarlierLook !== true || position !== undefined);
   const twinned = (countedNamed && !earlierLookProven) || semanticTwinned;
-  const semanticTwinRefused = tier.kind === 'semantic' && semanticTwinned;
+  // Any ambiguous semantic fallback after test-id churn must stay marked as
+  // a twin refusal, even when an older recording lacks `twinsWithoutTestId`.
+  // That marker blocks point and viewport fallbacks while still allowing a
+  // later look to restore the recorded test id.
+  const semanticTwinRefused = tier.kind === 'semantic' && (semanticTwinned || matches.length > 1);
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
   // A place recorded across containers, or stored before the recorder proved
@@ -316,7 +320,7 @@ export function relocateDescriptor(
     kind: 'failed',
     failure: 'target-ambiguous',
     candidates: matches,
-    ...((semanticTwinRefused && position !== undefined) || (matches.length === 1 && twinned) ? { twinLeft: true } : {}),
+    ...(semanticTwinRefused || (matches.length === 1 && twinned) ? { twinLeft: true } : {}),
     ...(crossContainer ? { crossContainer: true } : {}),
   };
 }

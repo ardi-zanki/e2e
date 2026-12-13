@@ -446,7 +446,7 @@ export async function replayTrace(
           // A place counted across containers is no lost main list: searching
           // the whole screen would page whichever list is there now.
           else if (
-            (relocated.failure === 'target-ambiguous' && relocated.crossContainer === true) ||
+            (relocated.failure === 'target-ambiguous' && (relocated.twinLeft === true || relocated.crossContainer === true)) ||
             (planned.list.spans ?? 0) < MAIN_LIST_SHARE
           )
             return stop(relocated.failure);
