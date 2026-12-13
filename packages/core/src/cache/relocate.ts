@@ -288,15 +288,22 @@ export function relocateDescriptor(
     descriptor.twinsWithoutTestId === true &&
     (descriptor.countedOnEarlierLook !== true || position !== undefined);
   const twinned = (countedNamed && !earlierLookProven) || semanticTwinned;
+  const semanticTwinRefused = tier.kind === 'semantic' && semanticTwinned;
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
   // A place recorded across containers, or stored before the recorder proved
   // one, is an order no count can make trustworthy. Nor is one whose live
   // matches have since split across containers, whatever their count: the
-  // order it follows is across rows now.
+  // order it follows is across rows now. After test-id churn, only a lone
+  // semantic twin left by an unproven position is terminal; multiple semantic
+  // matches remain retryable so a later look can restore the test id.
   const crossContainer =
     tier.kind === 'semantic'
-      ? position !== undefined && position.of > 1 && matches.length > 1
+      ? semanticTwinRefused &&
+        matches.length === 1 &&
+        position !== undefined &&
+        position.of > 1 &&
+        position.sharedContainer !== true
       : position !== undefined &&
         position.of > 1 &&
         (position.sharedContainer !== true || spansContainers(matches, nodes));
@@ -309,7 +316,7 @@ export function relocateDescriptor(
     kind: 'failed',
     failure: 'target-ambiguous',
     candidates: matches,
-    ...(matches.length === 1 && twinned ? { twinLeft: true } : {}),
+    ...(semanticTwinRefused || (matches.length === 1 && twinned) ? { twinLeft: true } : {}),
     ...(crossContainer ? { crossContainer: true } : {}),
   };
 }

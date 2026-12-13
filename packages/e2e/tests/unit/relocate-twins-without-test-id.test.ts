@@ -56,7 +56,6 @@ describe('relocation of a target recorded with twins beside its test id', () => 
       failure: 'target-ambiguous',
       candidates: ['b'],
       twinLeft: true,
-      crossContainer: true,
     });
   });
 
@@ -103,7 +102,6 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
       failure: 'target-ambiguous',
       candidates: ['b'],
       twinLeft: true,
-      crossContainer: true,
     });
   });
 
@@ -146,7 +144,6 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
       failure: 'target-ambiguous',
       candidates: ['b', 'c'],
       twinLeft: true,
-      crossContainer: true,
     });
   });
 
