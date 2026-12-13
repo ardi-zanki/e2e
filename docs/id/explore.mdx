@@ -213,20 +213,42 @@ melakukan eksplorasi di sana dan tidak memerlukan model.
 
 ## Abaikan temuan yang sudah ditinjau
 
-Jalankan `explore` kembali dengan `--exclude-findings` dan berikan jalur file
-artifact temuan dari eksekusi sebelumnya. e2e mencocokkan temuan baru dengan
-temuan yang sudah ditinjau berdasarkan lokasinya, ringkasan, dan bukti; temuan
-yang cocok tidak dilaporkan lagi.
+Eksplorasi tidak mengetahui temuan yang dilaporkan pada eksekusi sebelumnya.
+Cantumkan temuan yang sudah ditolak tim di `context` agent, lalu jalankan
+eksplorasi dengan `--agent explorer`:
 
-```bash
-npx e2e explore --exclude-findings .e2e/artifacts/explore/findings.json
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { gateway } from 'ai';
+
+const vocabulary = 'The catalog lists books. A backorder is a book sold before it is in stock.';
+
+const reviewed = `
+Already reviewed by the team. Do not report these again unless the app now
+behaves clearly differently or worse, and then say what changed:
+- /catalog: a book shows a negative stock count (intended: backorders)
+- /checkout: "Recieve" is misspelled on the newsletter label (already filed)
+`;
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  agents: {
+    default: { model: gateway('openai/gpt-6-luna-fast'), context: vocabulary },
+    explorer: { model: gateway('openai/gpt-6-luna-fast'), context: `${vocabulary}\n${reviewed}` },
+  },
+} satisfies E2EConfig;
 ```
 
-File tersebut dapat berupa artifact temuan yang sudah ada, file yang
-disimpan dari run sebelumnya, atau Markdown dengan satu temuan per bagian.
-Explore membandingkan judul dan penjelasan dengan temuan baru tanpa
-membedakan kapitalisasi, tanda baca, atau spasi. Gunakan `--list` untuk
-melihat temuan yang akan dilewati tanpa memulai sesi.
+- Agent tidak mewarisi `default`, jadi `explorer` mengulang kosakata bersama
+  sebelum daftar temuan.
+- Sebutkan layar dan alasannya. Entri yang terlalu luas dapat menyembunyikan
+  bug yang sebenarnya.
+- Daftar ini memberi panduan kepada model dan tidak memfilter temuan, jadi
+  temuan yang sama masih dapat muncul.
+- Untuk daftar panjang, naikkan
+  [`maxContextBytes`](/reference/config#maxcontextbytes) dan
+  [`maxInputTokens`](/reference/config#maxinputtokens) bersama-sama.
 
 ## Jalankan eksplorasi dari kode
 
