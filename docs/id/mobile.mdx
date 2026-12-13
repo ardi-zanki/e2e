@@ -104,9 +104,11 @@ await context.openApp('com.example.app', { relaunch: true, permissions: { camera
 
 ### Jalankan aplikasi dalam bahasa lain
 
-Di iOS, argumen peluncuran menetapkan bahasa dan wilayah aplikasi untuk satu
-kali peluncuran. Bahasa perangkat tidak berubah. Tambahkan satu target untuk
-setiap bahasa:
+`context.setLocale` menetapkan bahasa dan wilayah perangkat pada simulator iOS
+atau perangkat Android, lalu e2e memulihkan pengaturan lama setelah tes
+berakhir. Panggil sebelum `app.open()` karena aplikasi iOS membaca locale saat
+diluncurkan. Tersedia mulai `@e2e-dev/mobile` 0.14.0. Untuk argumen peluncuran
+iOS yang hanya memengaruhi satu aplikasi, lihat catatan di bawah.
 
 ```ts
 test('opens Settings in French', async ({ app, screen, context }) => {
@@ -118,14 +120,13 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 
 - Aplikasi harus menyertakan bahasa tersebut. Jika tidak, iOS menampilkan
   bahasa development aplikasi.
-- Jika memakai array, argumen peluncuran yang sama ditulis sebagai
-  `['-AppleLanguages', '(fr)', '-AppleLocale', 'fr_FR']`.
-- Android tidak memiliki argumen peluncuran untuk bahasa. `AppleLanguages`
-  atau `AppleLocale` dalam objek `launchArguments` pada target Android membuat
-  konfigurasi gagal dimuat. Pada perangkat cloud, tetapkan `language` dan
-  `locale` di
-  `browserstack()` atau `testmu()`. Pada perangkat lokal, ubah bahasa perangkat
-  sebelum eksekusi.
+- Di iOS, `app.launchArguments` dapat menetapkan bahasa untuk satu aplikasi
+  tanpa mengubah perangkat, misalnya
+  `{ AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`. Android tidak memiliki
+  argumen peluncuran seperti ini; `AppleLanguages` atau `AppleLocale` pada
+  target Android membuat konfigurasi gagal dimuat.
+- Pada perangkat cloud, tetapkan `language` dan `locale` di
+  `browserstack()` atau `testmu()`.
 
 ### Build development Expo
 
@@ -562,9 +563,10 @@ mobile({ platform: 'ios', device: 'QA iPhone' })
 mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
 ```
 
-Gunakan nama, bukan id. Engine hanya membaca string `device` sebagai id jika
-nilainya berupa UDID simulator atau serial `emulator-<port>`. Perangkat pertama
-dengan nama yang cocok akan dipilih, jadi beri nama unik pada setiap ponsel.
+Anda dapat menentukan nama atau ID perangkat. Engine menganggap string
+`device` sebagai ID jika nilainya berupa UDID simulator atau serial
+`emulator-<port>`; selain itu, nilai tersebut dicocokkan sebagai nama. Perangkat
+pertama dengan nama yang cocok akan dipilih, jadi beri nama unik pada setiap ponsel.
 Tanpa `device`, iPhone atau iPad yang sudah dipasangkan dan dapat dijangkau
 melalui USB atau jaringan, serta ponsel Android yang terhubung, dianggap aktif
 dan bergabung ke pool bersama simulator yang menyala.

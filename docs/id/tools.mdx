@@ -79,15 +79,14 @@ panggilan itu. Tool di sini menggantikan tool terkonfigurasi dengan nama yang
 sama. Executor kustom harus [menyatakan `tools: true`](/executors#what-the-executor-handles)
 agar dapat menggunakannya.
 
-Nilai yang diketik agent setelah tool mengembalikannya atau gagal dengannya
-tidak [diputar ulang](/cache#limits-and-gaps): bagian langkah itu dijalankan
-langsung pada setiap run. Tool di sini menggantikan tool terkonfigurasi dengan
-nama yang sama, termasuk [service factory](#use-a-service-from-a-tool).
+Tool yang menghasilkan teks yang diketik agent dapat diputar ulang jika
+hasilnya sama dengan rekaman. Tool di sini menggantikan tool terkonfigurasi
+dengan nama yang sama, termasuk [service factory](#use-a-service-from-a-tool).
 Berikan nilai `defineTool` di sini, bukan factory; tes membaca service dari
 fixture `services`. Executor kustom harus
 [menyatakan `tools: true`](/executors#what-the-executor-handles) agar dapat
-menggunakannya. Tool hanya-baca yang diberikan di sini diputar ulang seperti
-tool terkonfigurasi dalam [eksekusi yang memakai cache](#cached-runs).
+menggunakannya. Tool hanya-baca yang diberikan di sini mengikuti aturan
+[eksekusi dengan cache](#cached-runs).
 
 ## Nyatakan fungsi tool
 
@@ -245,11 +244,11 @@ tetapi data service lainnya dikirim sebagai teks biasa kepada model.
   ```
 </Accordion>
 
-## Observe from a tool
+## Amati layar dari tool
 
-A read-only tool can observe the redacted screen through `getToolContext`.
-This example saves a masked screenshot as report evidence when pixels are
-available:
+Tool hanya-baca dapat mengamati layar yang sudah disamarkan melalui
+`getToolContext`. Contoh ini menyimpan screenshot yang sudah dimask sebagai
+bukti laporan jika piksel tersedia:
 
 ```ts
 import { defineTool, getToolContext } from 'e2e/agent';
@@ -275,22 +274,22 @@ const captureEvidence = defineTool(
 );
 ```
 
-- `observe()` returns a redacted text snapshot. `tree: true` adds the node
-  tree and `pixels: true` a masked screenshot, under the built-in agent's
-  rules.
-- In a `mutates: true` tool, `observe()` fails with `POLICY_DENIED`.
-  Observe in a separate read-only tool.
-- `attachScreenshot(pixels, label)` adds the image to the step's artifacts
-  and returns its artifact id. A reused label gets a numbered file
-  (`evidence-2.png`).
-- A [cached run](#cached-runs) runs this tool again, and the `evidence` ID
-  it returns changes on every run, so replay stops there. Return a stable
-  value, such as `{ saved: true }`, to keep the step replaying.
+- `observe()` mengembalikan snapshot teks yang sudah disamarkan. `tree: true`
+  menambahkan pohon node dan `pixels: true` menambahkan screenshot yang
+  dimask, mengikuti aturan agent bawaan.
+- Dalam tool `mutates: true`, `observe()` gagal dengan `POLICY_DENIED`.
+  Lakukan observasi dalam tool hanya-baca terpisah.
+- `attachScreenshot(pixels, label)` menambahkan gambar ke artefak langkah dan
+  mengembalikan ID artefaknya. Label yang dipakai lagi mendapat nama file
+  bernomor (`evidence-2.png`).
+- Eksekusi [dengan cache](#cached-runs) menjalankan tool ini lagi. ID `evidence`
+  berubah pada setiap eksekusi, sehingga replay berhenti di sini. Kembalikan
+  nilai stabil, misalnya `{ saved: true }`, agar langkah dapat diputar ulang.
 
 ## Device toolkits
 
-`@e2e-dev/mobile` has a ready tool pack, `mobileTools`, with `open_app`
-and `alert`. Spread it to add your own tools beside it:
+`@e2e-dev/mobile` menyediakan paket tool `mobileTools` dengan `open_app` dan
+`alert`. Gunakan spread untuk menambahkan tool Anda sendiri di sampingnya:
 
 ```ts
 tools: { ...mobileTools(iphone, pixel), seedCart },

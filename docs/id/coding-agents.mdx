@@ -112,38 +112,38 @@ direktori proyek:
   </Tab>
 </Tabs>
 
-Trust the project in Codex, and start a new session in any client. If your
-target defines an `app.command`, the session starts your app and prints its
-URL and port. The config reads the MCP server's environment, not your
-agent's shell.
+Percayai project di Codex, lalu mulai sesi baru di client mana pun. Jika
+target mendefinisikan `app.command`, sesi akan memulai aplikasi dan mencetak
+URL serta port-nya. Konfigurasi membaca environment server MCP, bukan shell
+agent Anda.
 
-See [Setup](/reference/mcp#setup) for `claude mcp add`, other package
-managers, and a `Connection closed` error. Without an `e2e.config.ts`, the
-agent opens a session by [naming the engine](/reference/mcp#without-a-config).
+Lihat [Penyiapan](/reference/mcp#setup) untuk `claude mcp add`, package
+manager lain, dan error `Connection closed`. Tanpa `e2e.config.ts`, agent
+membuka sesi dengan [menyebut nama engine](/reference/mcp#without-a-config).
 
 ## Ask the agent
 
-- "Add a Remember me checkbox to the login form. Check it in the app with e2e."
-- "Write a test for checkout while you walk it in the app."
-- "Reproduce issue #123 in the app and record a video."
+- "Tambahkan checkbox Remember me ke formulir login. Periksa di aplikasi dengan e2e."
+- "Tulis tes checkout sambil menelusuri alurnya di aplikasi."
+- "Reproduksi issue #123 di aplikasi dan rekam video."
 
-Add "headed" to watch a local browser or simulator.
+Tambahkan kata "headed" untuk melihat browser lokal atau simulator.
 
 ## How an agent writes and runs a test
 
-The skill tells your agent to read your config and an existing test first.
-With `e2e mcp`, it then walks the flow in a session. Each action answers
-with the [test line](/reference/mcp#test_lines) that repeats it, and the
-agent tries any other line, such as an assertion, with
-[`run_code`](/reference/mcp#run_code) before it writes it:
+Skill mengarahkan agent membaca konfigurasi dan tes yang sudah ada terlebih
+dahulu. Dengan `e2e mcp`, agent lalu menelusuri alur dalam sebuah sesi. Setiap
+tindakan menghasilkan [baris tes](/reference/mcp#test_lines) yang mengulanginya.
+Untuk baris lain, seperti assertion, agent mencoba menjalankannya melalui
+[`run_code`](/reference/mcp#run_code) sebelum menuliskannya:
 
 ```text wrap
 Tapped #n31.
 Test line: await screen.getByRole("button", "Sign in").tap();
 ```
 
-Each test checks one behavior: arrange the starting state, act toward one
-goal, then check the outcome at the end.
+Setiap tes memeriksa satu perilaku: siapkan state awal, lakukan tindakan
+menuju satu tujuan, lalu periksa hasilnya di akhir.
 
 ```ts title="tests/shop.e2e.ts"
 import { test, expect } from 'e2e';

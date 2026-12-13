@@ -116,8 +116,8 @@ export const test = base.extend({
 ```
 
 Override ini adalah fixture tes, sehingga berjalan untuk setiap tes yang
-memakai `app`. Agar berjalan sekali per worker dan dapat dipakai di
-`beforeAll`, definisikan sebagai `[fn, { scope: 'worker' }]`. Lihat
+memakai `app`. Untuk fixture yang berjalan sekali per worker, definisikan
+fixture worker terpisah yang tidak bergantung pada `app`. Lihat
 [Memperluas fixture](/reference/test#extending-a-fixture).
 
 ## Jalankan satu tes di web dan mobile

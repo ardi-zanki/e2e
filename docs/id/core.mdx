@@ -300,16 +300,18 @@ try {
 | `ACTION_FAILED` | Tindakan tidak selesai. Tindakan mungkin sudah sampai ke aplikasi, jadi jangan ulangi pembayaran. |
 | `APP_UNREACHABLE` | Tidak ada respons dari URL aplikasi. |
 | `CANCELLED` | `signal` membatalkan operasi atau sesi sudah ditutup. |
-| `WORKER_PROTOCOL` | Sesi kedua pada satu host, host kedua pada satu instance engine, atau host yang sudah ditutup. |
+| `WORKER_PROTOCOL` | Pemanggilan `create()` setelah pembersihan context gagal dan worker-nya dinonaktifkan. |
 
 [Error](/reference/errors) mencantumkan semua kode.
 
-## Jalankan tindakan oleh agent
+## Biarkan agent bertindak
 
-`createAgent` dari `@e2e-dev/core/agent` menjalankan agent pada satu sesi.
-`act`, `assert`, `waitFor`, dan `extract` bekerja seperti di
-[tes](/reference/agent). Agent memerlukan AI SDK, sementara contoh ini
-membaca hasil bertipe dengan `zod`: pasang `ai` dan `zod` bersama engine.
+`context.agent` bertindak pada context menggunakan konfigurasi `agents` yang
+Anda berikan ke `launch`, seperti yang dideklarasikan dalam `e2e.config.ts`.
+Metode `act`, `assert`, `waitFor`, dan `extract` bekerja seperti pada
+[tes](/reference/agent). Agent memerlukan AI SDK yang dimuat saat panggilan
+pertama. Contoh ini membaca hasil bertipe dengan `zod`; pasang `ai` dan `zod`
+bersama engine.
 
 ```ts title="checkout.ts"
 import { launch } from '@e2e-dev/core';
@@ -345,20 +347,24 @@ if (order.total <= 39_000) {
 }
 ```
 
-`createAgent` menerima opsi yang sama dengan entri [`agents`](/reference/config#agents)
-(`model`, `judge`, `maxSteps`, `context`), ditambah `cache`. Tidak ada model
-default, jadi selalu berikan model. Batas waktu default `agent.act` adalah
-120 detik (ubah per panggilan dengan `timeout`).
+Tidak ada model bawaan, jadi selalu berikan model. Batas waktu bawaan
+`agent.act` adalah 120 detik; ubah per panggilan dengan `timeout`.
+
+Untuk memakai model atau kumpulan tool lain, tambahkan entri bernama di
+[`agents`](/reference/config#agents) dan pilih pada panggilan dengan
+`{ agent: 'reviewer' }`. Berikan tool dari `defineTool` secara langsung.
+Hanya test runner yang memulai service untuk factory tool.
 
 ### Putar ulang langkah yang direkam
 
-Berikan `cache` untuk merekam langkah `agent.act` yang berhasil dan memutarnya
-kembali pada eksekusi mendatang tanpa pemanggilan model. Setiap pemanggilan
-`act` harus menyebutkan `cacheKey` atau `cache: false`. Entri ditentukan oleh
-`cacheKey`, instruksi, params, aplikasi, dan jumlah pemanggilan tersebut oleh
-sesi.
+Atur `cache` pada `launch` untuk merekam langkah `agent.act` yang berhasil dan
+memutarnya kembali pada eksekusi berikutnya tanpa memanggil model. Beri setiap
+alur nama context yang stabil dengan `root.create({ name: 'best-coupon' })`.
+Cache juga menggunakan aplikasi, nama agent, instruksi, params, dan urutan
+pemanggilan dalam context tersebut. Root dan context tanpa nama berbagi scope
+bawaan.
 
-Rekaman disimpan saat sesi atau host ditutup, selama pemeriksaan seperti
+Rekaman disimpan saat context ditutup, selama pemeriksaan seperti
 `locator.waitFor()`, `agent.assert()`, atau `agent.waitFor()` berhasil setelah
 langkah tersebut. Langkah agent yang gagal membuang rekaman yang belum
 dikonfirmasi, sedangkan kegagalan pada kode locator Anda sendiri (seperti
@@ -367,7 +373,7 @@ dikonfirmasi, sedangkan kegagalan pada kode locator Anda sendiri (seperti
 
 | Opsi | Bawaan | Keterangan |
 | --- | --- | --- |
-| `dir` | `.e2e/cache` | Direktori cache (relatif terhadap `cwd` milik `launch`). |
+| `dir` | `E2E_CACHE_DIR`, lalu `.e2e/cache` | Direktori cache (relatif terhadap `cwd` milik `launch`). |
 | `mode` | `read-write` | Atur ke `read-only` agar dapat memutar ulang tanpa menulis. |
 | `strict` | `false` | Gagal saat rekaman sudah usang alih-alih beralih ke model. |
 | `store` | - | [`CacheStore`](/cache) khusus sebagai pengganti file lokal. |
@@ -471,7 +477,7 @@ melalui `@e2e-dev/core`. Luncurkan satu context per worker atau file tes.
 
 <CardGroup cols={2}>
   <Card title="Referensi @e2e-dev/core" href="/reference/core">
-    Semua opsi `launch`, sesi, state tersimpan, dan `createAgent`.
+    Semua opsi `launch`, context, storage, dan perilaku agent.
   </Card>
   <Card title="screen" href="/reference/screen">
     Semua kueri dan tindakan yang tersedia pada sesi.

@@ -109,11 +109,21 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 - `version` wajib ada. Laporan mencantumkannya, dan sesi yang tersimpan hanya
   dipulihkan pada versi yang menyimpannya. Cache replay tidak memakainya sebagai
   kunci.
+- Setiap operasi menjadi anggota handle yang dikembalikan `open` dan menerima
+  `EngineCall` sebagai argumen terakhir: `signal`, `timeoutMs`, `origin`, dan
+  `screenId`. State bersama operasi, seperti sesi aplikasi, disimpan dalam
+  closure handle atau pada instance class.
+- Runner memeriksa grup capability handle saat dibuka (misalnya `perform`
+  bersama `actions`, `storage` bersama `get` dan `set`, atau `artifacts`
+  bersama `screenshot` dan hook video berpasangan). Grup yang tidak lengkap
+  menghasilkan `ENGINE_FAILURE`. Operasi yang dideklarasikan pada engine,
+  bukan handle, menghasilkan `INVALID_CONFIG` saat konfigurasi dimuat.
 - `locate` menjawab query `screen`. `resolveExpression` yang diekspor
   menerapkan aturan query standar pada pohon semantik.
 - Aplikasi yang diuji adalah `app` milik target, bukan opsi engine.
-  `validateApp` memeriksanya saat konfigurasi dimuat. `prepare` dan `init`
-  menerimanya sebagai `info.app`.
+  `validate` memeriksanya saat konfigurasi dimuat dan runner menambahkan nama
+  target pada error. `prepare` dan `start` menerimanya sebagai `app`, dengan
+  field yang diperiksa tersedia di `app.declared`.
 
 ## Capability
 
@@ -123,43 +133,51 @@ Pemanggilan ke capability yang tidak ada gagal dengan
 
 | Anggota | Membuka |
 | --- | --- |
-| `observe(context, options?)` | Observasi agent dan cache replay |
-| `perform(ref, action, context)` + `actions` | Aksi node dari jenis yang dideklarasikan, termasuk pengguliran viewport lewat `swipe` |
-| `locate(expression, context)` | `screen`, `Locator`, dan `expect(locator)` |
-| `validateApp(app, info)` | Pemeriksaan `app` milik target saat konfigurasi dimuat. Lempar `INVALID_CONFIG` dengan menyebut `info.targetName` untuk field yang dibutuhkan platform atau tidak dapat dikendalikannya. Lihat [`validateApp`](/reference/engine#validate) |
-| `session.{open?,back?,resize?,switchTab?,closeTab?,restart?,reset?}` | `app.open()`, `app.back()`, `app.restart()`, `app.clearState()`, serta verb agent `navigate`, `back`, `resize_viewport`, `switch_tab`, dan `close_tab` |
+| `observe(options, call)` | Observasi agent dan cache replay |
+| `perform(ref, action, call)` + `actions` | Aksi node dari jenis yang dideklarasikan, termasuk pengguliran viewport lewat `swipe` |
+| `locate(expression, call)` | `screen`, `Locator`, dan `expect(locator)` |
+| `navigate`, `back`, `resize`, `restart`, `reset` | `app.open()`, `app.back()`, `app.restart()`, `app.clearState()`, serta verb agent `navigate`, `back`, dan `resize_viewport` |
+| `info(call)` | Fakta tentang perangkat atau browser pada halaman trace, seperti `{ device: 'iPhone 16' }` |
 
-Aksi pointer, keyboard, state tersimpan, artefak, dan fixture kontribusi juga
-merupakan capability opsional. `actions`, `location`, `pointer`, dan
-`keyboard` memerlukan `observe`. Agent hanya mendapat tool yang dibuka oleh
-jenis yang Anda deklarasikan;
-[Capability di `e2e/engine`](/reference/engine#capabilities) mencantumkan
-setiap anggota dan jenis mana yang membuka tool mana.
+`validate(app, options)` berada pada engine, bukan handle: pemeriksaan
+konfigurasi target saat dimuat. Lempar `INVALID_CONFIG` untuk field yang
+dibutuhkan platform atau tidak dapat dikendalikan.
+
+Aksi pointer, `keyboard`, `screens`, `storage`, `artifacts`, dan `extend` juga
+merupakan anggota handle opsional. `perform`, `locate`, `performAt`, `keyboard`,
+dan `screens` memerlukan `observe`. Agent hanya mendapat tool yang dibuka oleh
+jenis aksi yang Anda deklarasikan;
+[`EngineSessionHandle` di `e2e/engine`](/reference/engine#enginesessionhandle)
+mencantumkan setiap anggota dan jenis mana yang membuka setiap tool.
 
 Aksi agent dan aksi locator sama-sama sampai ke `perform` sebagai
 `LocatorAction`. Jika satu node tidak dapat melakukan aksi yang
 dideklarasikan, lempar `UNSUPPORTED_CAPABILITY`.
 
-`session.open` menerima URL yang sudah diselesaikan runner. Setelah `restart`
-atau `reset`, runner membuka kembali alamat yang dikonfigurasi lewat `open`.
-Jika engine Anda tidak punya `open`, luncurkan ulang aplikasi di hook
-tersebut.
+`navigate` menerima `{ url }` sebagaimana ditulis tes atau agent. Engine
+menyelesaikan path relatif terhadap `app.base` (atau link base miliknya) dan
+menegakkan aturan skema URL platform. Setelah `restart` atau `reset`, runner
+membuka kembali alamat konfigurasi melalui `navigate`. Jika engine tidak
+memiliki `navigate`, luncurkan ulang aplikasi dalam hook tersebut.
 
 ## Siklus hidup
 
 | Hook | Kapan | Gunakan untuk |
 | --- | --- | --- |
-| `prepare` | Sekali per target, di proses runner, pada eksekusi yang memiliki tes untuk dijalankan | Memasang runtime. `env` yang dikembalikannya sampai ke setiap worker |
-| `init` | Sekali per worker, sebelum percobaan pertamanya | Menyalakan perangkat. Harus bisa berjalan juga pada engine yang sudah di-dispose |
-| `startAttempt` | Sebelum setiap percobaan | Membuat UI untuk tes |
-| `settleAttempt` | Setelah isi tes, dan lagi setelah teardown | Melempar error dari callback tes yang tidak ditunggu langkah mana pun, seperti handler dialog |
-| `endAttempt` | Setelah setiap percobaan, juga setelah awal yang gagal | Membersihkan UI tes. Buat idempoten |
-| `dispose` | Saat worker berhenti, setelah `init` dipanggil, meskipun gagal | Melepas sumber daya worker |
-| `finish` | Sekali per target, setelah worker terakhir selesai, kapan pun `prepare` berjalan | Melepas apa yang diperoleh `prepare` |
+| `prepare(options)` | Sekali per target, di proses runner, pada eksekusi yang memiliki tes untuk dijalankan | Memasang runtime, membangun pool perangkat, atau menyewa sumber daya cloud. Kembalikan satu `WorkerData` per worker, paling banyak `maxWorkers` |
+| `start(options)` | Sekali per proses worker, host `launch()`, dan sesi MCP | Menyalakan perangkat atau proses browser. Kembalikan `{ open, dispose }` |
+| `worker.open(options)` | Sekali per attempt, dan sekali lagi untuk setiap `context.create()` | Membuat handle terisolasi dengan storage sendiri, context browser atau instance aplikasi, serta operasinya |
+| `handle.flush(call)` | Sebelum runner menangkap bukti kegagalan dan menetapkan verdict | Menunggu handler latar yang masih berjalan, seperti callback dialog |
+| `handle.dispose(options)` | Saat context berakhir | Menutup yang dibuat oleh `open`. Buat idempoten |
+| `worker.dispose(options)` | Saat worker atau host berakhir | Menutup yang diluncurkan `start`. Selama `reuseSignal` belum dibatalkan, pertahankan lease untuk worker pengganti |
+| `dispose(options)` pada hasil `prepare` | Setelah worker terakhir berakhir, pada semua jalur keluar | Melepas sumber daya yang diperoleh `prepare` |
 
-Gunakan `info.env` untuk proses yang Anda mulai dan `info.log` untuk
-melaporkan progres. [Siklus hidup di `e2e/engine`](/reference/engine#lifecycle)
-memuat argumen dan anggaran setiap hook.
+`start` setiap worker menerima entri `WorkerData` miliknya sendiri sebagai
+`worker`, dan worker pengganti menerima entri yang sama. Entri tersebut
+dikirim ke proses worker, jadi datanya harus dapat diserialisasi. Gunakan
+`options.env` untuk proses yang Anda mulai dan `options.log` untuk melaporkan
+progres. [Siklus hidup di `e2e/engine`](/reference/engine#lifecycle) memuat
+argumen dan anggaran setiap hook.
 
 ## Node dan ref
 
