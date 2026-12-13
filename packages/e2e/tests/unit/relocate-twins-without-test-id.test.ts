@@ -102,6 +102,7 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
       failure: 'target-ambiguous',
       candidates: ['b'],
       twinLeft: true,
+      crossContainer: true,
     });
   });
 
@@ -123,7 +124,6 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
       failure: 'target-ambiguous',
       candidates: ['b'],
       twinLeft: true,
-      crossContainer: true,
     });
   });
 
