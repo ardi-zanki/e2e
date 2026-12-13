@@ -116,7 +116,7 @@ export const test = base.extend({
 ```
 
 Override ini adalah fixture tes, sehingga berjalan untuk setiap tes yang
-memakai `device`. Agar berjalan sekali per worker dan dapat dipakai di
+memakai `app`. Agar berjalan sekali per worker dan dapat dipakai di
 `beforeAll`, definisikan sebagai `[fn, { scope: 'worker' }]`. Lihat
 [Memperluas fixture](/reference/test#extending-a-fixture).
 
@@ -124,7 +124,7 @@ memakai `device`. Agar berjalan sekali per worker dan dapat dipakai di
 
 Anda dapat menjalankan tes yang sama pada target yang engine-nya memiliki
 fixture berbeda. Misalnya, pada konfigurasi dengan target web dan iOS,
-`device` bernilai `undefined` di web.
+`context.clearKeychain` bernilai `undefined` di web.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -147,7 +147,8 @@ sehingga tipe target tidak diinferensikan. Jika Anda meneruskan tipe itu ke
 `test.extend<{}, {}, typeof config>()`, Anda mendapat error tipe.
 
 Teruskan `typeof config` sebagai argumen tipe ketiga `test.extend`. Periksa
-`platform === 'ios'` untuk mempersempit `device` menjadi `Device`:
+`context.platform === 'ios'` untuk mempersempit `context` ke target iOS dan
+mendapatkan metode perangkatnya:
 
 ```ts title="tests/fixtures.ts"
 import { test as base } from 'e2e';
@@ -201,10 +202,25 @@ Fixture worker hidup lebih lama dari setiap tes, sehingga hanya dapat melihat
 fixture worker: sejenisnya, dan [fixture bawaan](/reference/test#fixtures)
 yang scope-nya worker pada target tersebut.
 
-Deklarasikan di modul yang diimpor file tes Anda, bukan di dalam file tes.
-File tes dimuat lagi setelah tes yang gagal dan untuk setiap grup serial dan
-tes penyiapan, dan fixture worker yang dideklarasikannya mendapat instance
-baru setiap kali. Instance lama tetap aktif sampai worker berakhir.
+Deklarasikan fixture worker bersama di modul yang diimpor file tes Anda,
+bukan di dalam file tes. Runner memuat ulang file tes setelah tes gagal dan
+untuk setiap grup serial serta tes penyiapan. Setiap runtime menangani
+pemuatan ulang ini secara berbeda:
+
+- Pada Node.js, daftarkan fixture secara sinkron. `await` tingkat atas pada
+  modul fixture atau dependensinya dapat memicu penyiapan kedua saat instance
+  sebelumnya masih aktif. Lakukan penyiapan async di dalam fungsi fixture.
+  Pemuatan ulang mempertahankan nilai fixture, bukan variabel modul; teruskan
+  state bersama ke tes melalui nilai fixture.
+- Pada Node.js, impor modul ES dengan URL query atau fragmen berbeda akan
+  mendapatkan instance fixture masing-masing.
+- Pada Node.js, hook `resolve` dari modul lain yang mengubah URL modul secara
+  berbeda pada setiap pemuatan dapat menyiapkan fixture lagi saat instance
+  sebelumnya masih aktif. Lihat [Fixture worker](/reference/test#worker-fixtures)
+  untuk pola yang perlu dihindari.
+- Pada Bun, fixture worker yang dideklarasikan di file tes mendapat instance
+  baru setiap kali Bun memuat ulang file. Instance lama tetap disiapkan sampai
+  worker berakhir.
 
 ## Baca fixture di hook
 
@@ -217,10 +233,8 @@ test.beforeEach(async ({ screen, project }) => {
 });
 ```
 
-`beforeAll` dan `afterAll` hanya mendapat fixture worker. Perangkat menyimpan
-state-nya di antara tes, sehingga di mobile fixture bawaan `device`, `app`,
-dan `screen` juga merupakan fixture worker. Tes browser mendapat context
-baru, jadi letakkan penyiapan UI di `beforeEach`. Lihat scope setiap
+`beforeAll` dan `afterAll` hanya mendapat fixture worker, bukan `app`, `screen`,
+atau `context`; karena itu, letakkan penyiapan UI di `beforeEach`. Lihat scope setiap
 [fixture bawaan](/reference/test#fixtures).
 
 ## Saat fixture gagal

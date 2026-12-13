@@ -162,21 +162,22 @@ dipetakan ke role.
 
 ## Fixture desktop
 
-`desktop` adalah apa yang diminta tes dari desktop itu sendiri: daftar dan
-pindah jendela dengan `windows()`, `waitForWindow()`, dan `window()`, kirim
-tombol dengan `keyboard.press()` dan `keyboard.type()`, dan akhiri aplikasi
-dengan `closeApp()`.
-[Referensi engine desktop](/reference/desktop#context-members) mencantumkan
-setiap anggota beserta parameter, nilai bawaan, dan error-nya.
+`context` pada target desktop juga menyediakan operasi untuk desktop itu
+sendiri: kirim tombol dengan `context.keyboard.press()` dan
+`context.keyboard.type()`, lalu akhiri aplikasi dengan `context.closeApp()`.
+Metode jendela pada fixture desktop sudah deprecated; jendela direpresentasikan
+sebagai screen di [`context`](/reference/context). Referensi engine desktop
+mencantumkan setiap anggota beserta parameter, nilai bawaan, dan error-nya.
 
 ## Bekerja dengan beberapa jendela
 
-`screen` membaca jendela aktif. Sampai tes memilih satu, jendela itu adalah
-jendela yang sedang fokus pada aplikasi, sehingga dialog yang mengambil fokus
-terbaca tanpa langkah tersendiri. `desktop.waitForWindow()` menjalankan
-langkah yang membuka jendela dan menjadikan jendela itu aktif. Jendela itu lalu
-tetap aktif, jendela mana pun yang memegang fokus, sampai ditutup. Setelah itu,
-`screen` kembali membaca jendela yang sedang fokus.
+Tersedia mulai `e2e` 0.27.0 dengan `@e2e-dev/desktop` 0.2.0; versi sebelumnya
+membaca jendela aktif melalui `screen`.
+
+Setiap jendela adalah screen milik tes [`context`](/reference/context).
+`screen` adalah jendela pertama aplikasi untuk seluruh tes, beserta sheet dan
+menu yang terbuka. `context.waitForScreen()` menjalankan langkah yang membuka
+jendela lain dan mengembalikannya sebagai screen tersendiri:
 
 ```ts
 const settings = await context.waitForScreen(() =>
@@ -186,12 +187,18 @@ await expect(settings.getByRole('checkbox', 'Launch at login')).toBeVisible();
 await settings.close();
 ```
 
-Jendela memiliki `title()`, `isActive()`, `isClosed()`, `activate()`, dan
-`close()`. Masing-masing bertanya kepada macOS, jadi `await` semuanya. `title`
-menerima string persis atau `RegExp`. Gunakan `desktop.window()` untuk jendela
-yang dibuka aplikasi sendiri. Lihat
+Screen memiliki seluruh API `screen`, serta `title()`, `isClosed()`,
+`activate()`, dan `close()`. Pembacaan dan tap dapat menjangkaunya di mana pun
+jendela berada. `settings.keyboard` membawa jendela ke depan lebih dulu karena
+OS mengirim tombol ke jendela terdepan. Untuk jendela yang sudah terbuka,
+seperti dialog yang ditampilkan aplikasi sendiri, pilih melalui
+`context.screens({ title })`.
+
+`context.keyboard` dan agent bertindak pada satu jendela aktif: jendela yang
+diaktifkan tes dengan `activate()`, atau jendela aplikasi yang sedang fokus.
+Lihat
 [Jendela dan jendela aktif](/reference/desktop#windows-and-the-active-window)
-untuk jendela mana yang dibaca `screen` ketika tes tidak memilih satu pun.
+untuk detailnya.
 
 ## Uji aplikasi menu bar
 
@@ -222,7 +229,7 @@ dinamai dan hal yang tidak dapat dilakukan tanpa jendela.
 | Select | `selectOption` mencocokkan berdasarkan label opsi, bukan indeks. Untuk combo box yang dapat diedit, gunakan `fill()` sebagai gantinya. Lihat [Select](/reference/desktop#select) |
 | Jendela | `screen` membaca [jendela aktif](#work-with-several-windows), beserta sheet dan menu yang terbuka. Jendela yang diminimalkan dan baris yang tergulir keluar dari daftarnya terbaca sebagai tersembunyi, jadi `getByRole` melewatinya. Lihat [Visibilitas](/reference/desktop#visibility) |
 | Pembacaan | Jika layar terkunci atau jendela terlalu dalam atau terlalu besar untuk dibaca utuh, locator terus mencoba ulang sampai batas waktu alih-alih mengembalikan negatif palsu. Lihat [Membaca jendela](/reference/desktop#reading-a-window) |
-| Menu bar | Menu aplikasi (File, Edit) belum dapat dibaca; picu itemnya dengan pintasan tombol (`press`). [Status item](#uji-aplikasi-menu-bar) dapat dibaca. |
+| Menu bar | Menu aplikasi (File, Edit) belum dapat dibaca; picu itemnya dengan pintasan tombol (`press`). [Status item](#test-a-menu-bar-app) dapat dibaca. |
 | Konten web | Jendela browser, aplikasi Electron, dan web view tidak didukung. Gunakan `@e2e-dev/web` untuk aplikasi web dan [`@e2e-dev/electron`](/electron) untuk aplikasi Electron. |
 | Worker | Dibatasi satu worker per target desktop. Jika Anda menjalankan dua target desktop dengan `physicalInput: true`, atur `workers: 1` agar keduanya tidak berebut kursor dan keyboard. |
 | Scrolling | `scrollTo(edge)` tidak didukung. Gunakan `scrollUntilVisible` sebagai gantinya. |

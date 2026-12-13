@@ -82,12 +82,12 @@ agar dapat menggunakannya.
 Nilai yang diketik agent setelah tool mengembalikannya atau gagal dengannya
 tidak [diputar ulang](/cache#limits-and-gaps): bagian langkah itu dijalankan
 langsung pada setiap run. Tool di sini menggantikan tool terkonfigurasi dengan
-nama yang sama, termasuk [service factory](#gunakan-service-dari-tool).
+nama yang sama, termasuk [service factory](#use-a-service-from-a-tool).
 Berikan nilai `defineTool` di sini, bukan factory; tes membaca service dari
 fixture `services`. Executor kustom harus
 [menyatakan `tools: true`](/executors#what-the-executor-handles) agar dapat
 menggunakannya. Tool hanya-baca yang diberikan di sini diputar ulang seperti
-tool terkonfigurasi dalam [eksekusi yang memakai cache](#eksekusi-yang-memakai-cache).
+tool terkonfigurasi dalam [eksekusi yang memakai cache](#cached-runs).
 
 ## Nyatakan fungsi tool
 
@@ -96,7 +96,7 @@ tool terkonfigurasi dalam [eksekusi yang memakai cache](#eksekusi-yang-memakai-c
 | Anotasi | Artinya |
 | --- | --- |
 | `mutates: true` | Mengubah state. Panggilan ini mengambil satu slot dari anggaran tindakan langkah sebelum dijalankan, berhasil atau gagal, dan berjalan berurutan dengan tindakan lain. [Cache replay](/cache) tidak dapat memutarnya ulang, sehingga agent menjalankan bagian langkah itu secara langsung. |
-| `mutates: false` | Hanya-baca. Berjalan tanpa slot tindakan dan boleh mengamati layar. Eksekusi [yang memakai cache](#eksekusi-yang-memakai-cache) menjalankan tool ini kembali. |
+| `mutates: false` | Hanya-baca. Berjalan tanpa slot tindakan dan boleh mengamati layar. Eksekusi [yang memakai cache](#cached-runs) menjalankan tool ini kembali. |
 | `platforms: ['ios', 'android']` | Menawarkan tool hanya pada platform tersebut. Hilangkan untuk menawarkan tool di setiap target. |
 
 ## Eksekusi yang memakai cache
@@ -214,7 +214,7 @@ Kembalikan nilai `defineTool` secara sinkron dan panggil service di dalam
 `execute`. e2e dapat memanggil fungsi ini lebih dari sekali, jadi jangan
 memulai apa pun atau menyimpan state di dalamnya.
 
-Eksekusi yang memakai [cache](#eksekusi-yang-memakai-cache) menjalankan tool
+Eksekusi yang memakai [cache](#cached-runs) menjalankan tool
 kembali, sehingga tool membaca data terbaru dari service.
 
 Kembalikan hanya data yang dibutuhkan langkah, misalnya subject alih-alih

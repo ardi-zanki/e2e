@@ -56,10 +56,10 @@ paket `e2e` lengkap.
 
 ## Kendalikan browser
 
-`launch` menyiapkan engine dan mengembalikan host. Sesi adalah satu konteks
-browser terisolasi pada host tersebut. Sesi menyediakan fixture bawaan
-`screen`, `app`, dan `platform`, serta fixture dari engine, dalam contoh ini
-`browser`.
+`launch` menyiapkan engine dan mengembalikan context: satu context browser
+terisolasi atau aplikasi pada perangkat. Context menyediakan `screen`, `agent`,
+`storage`, dan `platform`, serta anggota dari engine secara langsung, seperti
+anggota browser `context.cookies()`.
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
@@ -80,11 +80,13 @@ for (const sku of ['A-1001', 'B-2040']) {
 Jalankan dengan `node prices.ts`. Node.js dapat menjalankan file `.ts` tanpa
 langkah build.
 
-`screen` dan `app` menggunakan API yang sama seperti di tes: lihat
-[screen](/reference/screen) dan [app](/reference/app). `await using` menutup
-setiap sesi di akhir bloknya, lalu menutup host beserta browser di akhir file.
-Fitur ini memerlukan Node.js 24 atau Bun. Pada Node.js 22, panggil `close()` di
-dalam `finally`:
+Mulai `@e2e-dev/core` 0.27.0, `launch` mengembalikan context. Versi sebelumnya
+mengembalikan host yang membuka context dengan `newSession()`.
+
+`screen` menggunakan API yang sama seperti di tes: lihat
+[screen](/reference/screen). `await using` membuang context beserta browsernya
+di akhir blok. Fitur ini memerlukan Node.js 24 atau Bun. Pada Node.js 22,
+panggil `close()` di dalam `finally`:
 
 ```ts
 const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
@@ -97,49 +99,17 @@ try {
 
 | Aturan | Perilaku |
 | --- | --- |
-| Kepemilikan | Berikan instance engine baru untuk setiap pemanggilan `launch(web())`; pemakaian ulang akan gagal. |
-| Sesi | Setiap host hanya dapat memiliki satu sesi aktif. Tutup sesi sebelum memanggil `newSession()`, atau jalankan host lain untuk pekerjaan paralel. |
-| Perangkat | Setiap host `mobile()` mengklaim sesi perangkat sendiri. Lihat [Beberapa host pada perangkat](#several-hosts-on-devices). |
-| Batas waktu | Tindakan, penantian, dan pembacaan memiliki batas waktu default 30 detik; `app.open()` dan `app.restart()` default-nya 120 detik. Ubah dengan `launch({ timeout })` atau `session.setDefaultTimeout(ms)`. |
-| Pembatalan | Berikan `AbortSignal` ke `launch({ signal })` atau `newSession({ signal })`. |
-| Ctrl-C | Host ditutup dengan rapi saat menerima SIGINT, SIGTERM, dan SIGHUP agar browser dan perangkat tidak tertinggal. Nonaktifkan dengan `handleSignals: false`. |
+| Instance engine | Context dapat memakai instance engine yang sama; setiap `launch()` memulai worker sendiri, misalnya browser sendiri. |
+| Context tambahan | `context.create()` membuka context lain pada worker yang sama, dengan storage tersendiri: pengguna kedua. Anda dapat membuka context sebanyak apa pun sekaligus. Pada `desktop()`, pemanggilan ini menghasilkan `UNSUPPORTED_CAPABILITY` karena worker desktop hanya mengendalikan satu context. |
+| Perangkat | Setiap `launch()` dengan `mobile()` mengklaim sesi perangkat sendiri. Lihat [Beberapa peluncuran pada perangkat](#several-hosts-on-devices). |
+| Batas waktu | Tindakan, penantian, dan pembacaan memiliki batas waktu bawaan 30 detik; `app.open()` dan `app.restart()` memiliki batas waktu bawaan 120 detik. Ubah dengan `launch({ timeout })`. |
+| Pembatalan | Berikan `AbortSignal` ke `launch({ signal })` atau `create({ signal })`. |
+| Ctrl-C | `launch` tidak memasang handler signal. Batalkan `signal` dari handler `SIGINT` Anda sendiri agar browser dan perangkat tidak tertinggal (lihat contoh di bawah). |
 | File | Screenshot dan unduhan disimpan di folder sementara yang dihapus saat `close()`. Berikan `artifactsDir` agar file tetap disimpan. |
 
-Semua opsi tercantum di [referensi](/reference/core).
+Dalam skrip, hubungkan Ctrl-C ke signal. Pemanggilan yang dibatalkan akan
+menghasilkan `CANCELLED`, dan `await using` tetap menutup context:
 
-<a id="several-hosts-on-devices" />
-
-### Beberapa host pada perangkat
-
-Tanpa opsi `session`, setiap host `mobile()` mengendalikan perangkat melalui
-sesi agent-device sendiri. Namanya berasal dari target dan token acak
-(`e2e-ios-<token>-0`). Host tidak pernah mengambil alih perangkat yang sedang
-dipegang sesi lain, baik sesi itu milik host lain maupun worker dari
-`e2e run`.
-
-- Boot satu perangkat bebas untuk setiap host. Di dalam tes, worker eksekusi
-  menggunakan perangkat lebih dulu: secara default, eksekusi lokal memakai
-  sebanyak perangkat yang sudah boot seperti jumlah worker dan file tes.
-  Sisakan satu perangkat bebas dengan `--workers`, atau tentukan perangkat
-  eksekusi melalui opsi `device` pada target.
-- Tanpa opsi `device`, dua host yang dibuka bersamaan dapat menganggap perangkat
-  boot yang sama masih bebas. Host yang kalah akan mencoba perangkat bebas
-  berikutnya. Jika tidak ada perangkat tersisa, peluncurannya gagal. Target
-  dengan `appPath` juga dapat bertabrakan; lihat poin berikutnya.
-- Host memegang perangkat sejak aplikasinya dibuka. Target yang hanya menyebut
-  `appPath` tidak membuka aplikasi saat peluncuran, sehingga host kedua yang
-  diluncurkan sebelum host pertama membuka aplikasinya dapat memilih perangkat
-  yang sama. Panggil `device.installApp()` lalu `app.open()` pada sesi setiap
-  host sebelum meluncurkan host berikutnya, atau tentukan perangkat setiap host
-  melalui opsi `device`.
-- Program yang berakhir tanpa menutup host yang sudah membuka aplikasi
-  (`process.exit()` atau dihentikan paksa) membiarkan perangkat tetap diklaim.
-  Hal yang sama terjadi jika sesi host gagal ditutup: `close()` melempar error
-  yang menyebut nama sesi. Host berikutnya dan `e2e run` akan melewati perangkat
-  itu sampai Anda menutup sesi yang disebutkan dalam error.
-  Ganti `SESSION` dengan nama tersebut:
-
-<CodeGroup>
 ```ts
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
@@ -147,12 +117,51 @@ process.once('SIGTERM', () => stop.abort());
 await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
 ```
 
+Semua opsi tercantum di [referensi](/reference/core).
+
+<a id="several-hosts-on-devices" />
+
+### Beberapa host pada perangkat
+
+Tanpa opsi `session`, setiap peluncuran `mobile()` mengendalikan perangkat
+melalui sesi agent-device sendiri, dengan nama yang berasal dari run id
+peluncuran tersebut (`e2e-h<host>-p<pid>-<run id>-t<target>-0`). Peluncuran
+tidak pernah mengambil alih perangkat yang sedang dipegang sesi lain, baik
+sesi itu milik peluncuran lain maupun worker dari `e2e run`.
+
+- Boot satu perangkat bebas untuk setiap peluncuran. Di dalam tes, worker
+  eksekusi menggunakan perangkat lebih dulu: secara default, eksekusi lokal
+  memakai sebanyak perangkat yang sudah boot seperti jumlah worker dan file
+  tes. Sisakan satu perangkat bebas dengan `--workers`, atau tentukan perangkat
+  eksekusi melalui opsi `device` pada target.
+- Tanpa opsi `device`, dua host yang dibuka bersamaan dapat menganggap perangkat
+  boot yang sama masih bebas. Host yang kalah akan mencoba perangkat bebas
+  berikutnya. Jika tidak ada perangkat tersisa, peluncurannya gagal. Target
+  dengan `appPath` juga dapat bertabrakan; lihat poin berikutnya.
+- Peluncuran memegang perangkat sejak aplikasinya dibuka. Target yang hanya
+  menyebut `appPath` membuka aplikasi saat `context.app.open()`, sehingga
+  peluncuran kedua sebelum itu dapat memilih perangkat yang sama. Panggil
+  `context.installApp()` dan `context.app.open()` pada setiap context sebelum
+  meluncurkan yang berikutnya, atau tentukan perangkat setiap peluncuran melalui
+  opsi `device`.
+- Jika program dihentikan, eksekusi berikutnya otomatis menutup sesi lokal
+  yatim yang proses pemiliknya sudah berakhir. Jika `close()` gagal menutup sesi
+  context pada proses yang masih berjalan, error menyebutkan nama sesi itu;
+  eksekusi berikutnya melewati perangkat sampai proses tersebut berakhir atau
+  Anda menutup sesi secara manual.
+  Ganti `SESSION` dengan nama tersebut:
+
+<CodeGroup>
 ```bash npm
 npx agent-device close --session "SESSION"
 ```
 
 ```bash pnpm
 pnpm dlx agent-device close --session "SESSION"
+```
+
+```bash bun
+bunx agent-device close --session "SESSION"
 ```
 </CodeGroup>
 
@@ -161,27 +170,6 @@ pnpm dlx agent-device close --session "SESSION"
 
 Berikan `mobile()` dan aplikasi. Kode `screen` yang sama dapat berjalan di
 browser maupun perangkat.
-
-```bash bun
-bunx agent-device close --session "SESSION"
-```
-
-`app.linkBase` membuat `app.open(path)` membuka tautan di aplikasi:
-`https://shop.example.com/products/A-1001` sebagai universal link pada contoh
-ini, atau `shopapp://products/A-1001` dengan `linkBase: 'shopapp://'`. Tanpa
-opsi ini, `app.open()` meluncurkan aplikasi tanpa menerima jalur.
-`linkBase` juga dapat digunakan pada target `e2e.config.ts`; lihat
-[konfigurasi](/reference/config#linkbase).
-
-Simulator iOS dapat menghentikan tautan dengan skema khusus pada prompt
-"Open in ...?". Jika prompt ini muncul, tap tombol `Open`:
-`session.screen.getByRole('button', 'Open')`.
-
-## Kendalikan aplikasi desktop
-
-Berikan `desktop()` dan sebuah aplikasi Mac: `appPath` untuk bundle `.app`
-yang sudah dibangun, atau `bundleId` untuk aplikasi yang terpasang. Sesi
-memiliki fixture `desktop` di samping `screen` dan `app`.
 
 ```ts
 import { launch } from '@e2e-dev/core';
@@ -193,26 +181,23 @@ await using context = await launch(mobile({ platform: 'ios' }), {
 await context.app.open('/products/A-1001');
 ```
 
-<Note>
-Engine desktop bersifat [eksperimental](/desktop) dan hanya berjalan di macOS
-13 atau lebih baru. Program yang memulai skrip Anda memerlukan izin
-Accessibility dan Screen Recording: lihat [Desktop](/desktop#set-up). Core
-tidak memerlukan paket `e2e`; hanya pemeriksaan `e2e doctor` di halaman itu
-yang memakainya.
-</Note>
+`app.linkBase` membuat `app.open(path)` membuka tautan di aplikasi:
+`https://shop.example.com/products/A-1001` sebagai universal link pada contoh
+ini, atau `shopapp://products/A-1001` dengan `linkBase: 'shopapp://'`. Tanpa
+opsi ini, `app.open()` meluncurkan aplikasi tanpa menerima jalur.
+`linkBase` juga dapat digunakan pada target `e2e.config.ts`; lihat
+[konfigurasi](/reference/config#linkbase).
 
-`app.open()` meluncurkan aplikasi di latar belakang, kecuali Anda memberikan
-`headed: true` ke `launch`. Aplikasi yang tidak membuka jendela di latar
-belakang, seperti aplikasi berbasis dokumen, memerlukan `headed: true` atau
-`desktop({ physicalInput: true })`.
-[Fixture desktop](/desktop#control-the-app) membahas jendela dan input
-keyboard.
+Simulator iOS dapat menghentikan tautan dengan skema khusus pada prompt
+"Open in ...?". Jika prompt ini muncul, tap tombol `Open`:
+`context.screen.getByRole('button', 'Open')`.
 
-## Simpan status masuk
+## Kendalikan aplikasi desktop
 
-`session.saveState()` menyimpan cookie dan storage sesi browser di memori,
-sehingga Anda dapat meneruskannya ke `newSession({ state })` setelah sesi
-pertama ditutup. (Tidak didukung pada perangkat mobile.)
+Berikan `desktop()` dan aplikasi Mac atau Windows: `appPath` untuk bundle
+`.app` atau `.exe` yang sudah dibangun, atau `bundleId` untuk aplikasi yang
+terpasang. Anggota desktop seperti `closeApp()` tersedia langsung pada context,
+bersama `screen` dan `app`.
 
 ```ts title="sign-in.ts"
 import { launch } from '@e2e-dev/core';
@@ -225,19 +210,48 @@ await context.screen.getByRole('button', 'Sign in').tap();
 await context.closeApp();
 ```
 
-Untuk mempertahankan state di antara eksekusi program, enkripsi dengan kunci
-32 byte yang Anda simpan, misalnya di secret store. State tidak dapat diekspor
-sebagai teks biasa.
+<Note>
+Engine desktop bersifat [eksperimental](/desktop) dan hanya berjalan di macOS
+13 atau lebih baru serta Windows 10 atau lebih baru (x64). Di macOS, program
+yang memulai skrip Anda memerlukan izin
+Accessibility dan Screen Recording: lihat [Desktop](/desktop#set-up). Core
+tidak memerlukan paket `e2e`; hanya pemeriksaan `e2e doctor` di halaman itu
+yang memakainya.
+</Note>
+
+`context.app.open()` meluncurkan aplikasi di latar belakang, kecuali Anda memberikan
+`headed: true` ke `launch`. Aplikasi yang tidak membuka jendela di latar
+belakang, seperti aplikasi berbasis dokumen, memerlukan `headed: true` atau
+`desktop({ physicalInput: true })`.
+[`context`](/desktop#control-the-app) membahas jendela dan input keyboard.
+
+## Simpan status masuk
+
+`context.storage.get()` membaca cookie dan local storage sebuah browser context
+sebagai satu `Blob`. Teruskan ke `create({ storage })`, atau ke
+`launch({ storage })` pada eksekusi berikutnya, agar sesi dimulai dalam keadaan
+masuk. `storage.set(blob)` mengganti storage context yang terbuka, sedangkan
+`storage.clear()` mengosongkannya. Engine yang tidak memiliki storage untuk
+dibaca, seperti `mobile()`, menghasilkan `UNSUPPORTED_CAPABILITY`.
 
 ```ts
 const storage = await context.storage.get();
 await using next = await context.create({ storage });
 ```
 
-State tersimpan hanya dapat dipulihkan pada host dengan engine, platform, dan
-aplikasi yang sama (atur nilai `app.identity` yang sama jika alamat seperti
-`localhost` dan `127.0.0.1` berbeda). Pemulihan gagal jika host tidak cocok,
-kunci salah, atau byte state telah diubah.
+Blob tersebut memuat kredensial dalam bentuk teks biasa. Jangan simpan di log
+atau version control; enkripsi sendiri jika menulisnya ke disk. Blob hanya
+dapat dipulihkan pada context dengan engine dan aplikasi yang sama.
+
+Jika diteruskan dalam proses yang sama, blob membawa nilai secret dari context
+yang membacanya; context pemulih akan menyamarkannya meski `secrets` miliknya
+tidak mencantumkan nilai itu. Blob juga membawa engine, versinya, dan aplikasi
+asal. Pemulihan ke engine, versi engine, atau aplikasi lain menghasilkan
+`SESSION_MISMATCH`; blob yang kedaluwarsa menghasilkan `SESSION_EXPIRED`.
+Hanya objek `Blob` yang sama yang membawa ketiga informasi itu; salinannya
+(`blob.slice()`, `new Blob([blob])`) atau blob yang dibaca dari disk tidak
+membawanya. Karena itu, teruskan secret yang mungkin ditampilkan aplikasi ke
+context pemulih.
 
 ## Berikan secret
 
@@ -256,14 +270,12 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 Nilai secret tidak pernah muncul di error yang dilempar sesi, di
 `screen.tree()`, atau pada teks yang dibaca agent. Pembacaan yang diminta kode
 Anda, seperti `textContent()`, tetap mengembalikan teks halaman apa adanya.
-State yang diekspor menyimpan nilai yang diketahui sesi dalam bentuk terenkripsi,
-sehingga host yang diluncurkan tanpa nilai tersebut tetap menyamarkannya.
 
-Setiap sesi dalam program menyamarkan nilai dari semua host yang terbuka di
-dalamnya.
+Setiap context dalam program menyamarkan nilai dari setiap pemanggilan
+`launch()` yang masih terbuka.
 
 Agent menerima secret melalui params, hanya berdasarkan namanya:
-`agent.act('Sign in with {password}', { params: { password: shop.secret('SHOP_PASSWORD') } })`.
+`context.agent.act('Sign in with {password}', { params: { password: secrets.get('SHOP_PASSWORD') } })`.
 
 ## Tangani error
 

@@ -226,28 +226,21 @@ ini. Tangani pengisian itu dengan aman, atau lempar
 `UNSUPPORTED_CAPABILITY`. Screenshot setelahnya tetap dikirim ke model, dengan
 [field aman disamarkan](/reference/security#screenshots-after-a-secret-fill).
 
-Opsi engine juga dapat menerima secret, misalnya kata sandi yang dikirim
-engine ke aplikasi:
-
-1. Terima `string | Secret`. Bedakan keduanya dengan `isSecret` dari
-   `@e2e-dev/core/engine`.
-2. Daftarkan setiap handle di `secrets` milik engine. Pemuatan konfigurasi
-   menolak nama yang tidak dimiliki secret mana pun.
-3. Baca nilainya di `startAttempt` dengan `context.resolveSecret(secret)`.
-
-Runner menyamarkan nilai itu sejak diselesaikan. Ketika aplikasi melihat nilai
-tersebut dalam bentuk lain, seperti header yang dienkode, kembalikan bentuk itu
-dari `resolveSecret(secret, { derived })` agar disamarkan dengan nama yang sama.
-Ini hanya melindungi teks: sesi yang engine-nya menyelesaikan secret tetap
-menyimpan screenshot-nya.
+Ketika `app` target mendeklarasikan `basicAuth`, `open` menerimanya sebagai
+`basicAuth: { username, password }` yang sudah di-resolve. Runner telah
+mendaftarkan kata sandi dan bentuk base64 dari `username:password` untuk
+redaksi, jadi teruskan nilainya ke aplikasi apa adanya. Kontrak tidak memberi
+engine cara lain untuk me-resolve handle `secrets.get()`; tolak handle pada
+opsi engine dengan `isSecret` dan `INVALID_CONFIG`.
 
 ## State adalah kredensial
 
-Snapshot `state` dapat memuat cookie dan token. Runner mengenkripsinya per
-eksekusi, mengikatnya pada eksekusi, target, engine, dan aplikasi, lalu
-menghapusnya setelah eksekusi selesai. Jangan menyimpan, meng-cache, atau
-mencatat snapshot, dan jangan memasukkannya ke error. `restore` harus
-mengganti seluruh state aplikasi yang tersimpan, bukan menggabungkannya.
+`storage.get` mengembalikan `{ data, expiresAt? }`, yaitu state persisten milik
+handle sebagai `Blob`: cookie, token, atau container aplikasi. Runner
+mengenkripsinya untuk setiap eksekusi, mengikatnya ke engine, versinya,
+platform, dan aplikasi, lalu menghapusnya setelah eksekusi. Jangan menyimpan,
+meng-cache, mencatat, atau memasukkannya ke error. `storage.set` harus
+mengganti seluruh state persisten aplikasi, bukan menggabungkannya.
 
 ## Error
 
@@ -261,13 +254,13 @@ kodenya.
   error konfigurasi.
 - Error yang tidak dikenal menjadi kegagalan infrastruktur.
 
-## Fixture kontribusi
+## Perluas API tes
 
-Engine dapat menyumbangkan fixture seperti `browser` atau `device`. Bagi tes,
-fixture ini adalah [fixture bawaan](/reference/test#fixtures). Bungkus
-metodenya dengan `context.fixture` untuk merekam setiap panggilan sebagai
-langkah `<fixture>.<method>`, lengkap dengan artefak dan kegagalannya sendiri.
-Fixture berjalan di proses runner, di samping tes.
+`extend(step, screen)` milik handle menambahkan anggota ke `context` tes dan
+setiap `screen`, serta tool untuk agent, seperti `context.setNetwork()` atau
+`screen.url()`. Anggota berjalan di proses tes. Buat setiap metode dengan
+`step`, yang merekam pemanggilan sebagai langkah dengan batas waktunya sendiri
+dan meneruskan `EngineCall` sebagai argumen pertama ke `run`.
 
 ```ts
 extend(step) {
@@ -281,6 +274,14 @@ extend(step) {
 },
 ```
 
+`context` menempatkan anggotanya berdampingan dengan anggota inti, sehingga tes
+memanggil `context.home()`. `metadata` adalah nilai biasa yang dibaca tes
+melalui `context.metadata`, misalnya nama perangkat. Jika proyek memiliki
+beberapa engine, tes dapat mempersempit tipe dengan `context.platform`.
+
+Tipe anggota berasal dari tipe kembalian `extend` milik handle. Tes yang
+menggunakan tipe konfigurasi proyek mendapatkannya tanpa tipe tambahan:
+
 ```ts title="tests/fixtures.ts"
 import { test as base } from 'e2e';
 import config from '../e2e.config.ts';
@@ -288,35 +289,35 @@ import config from '../e2e.config.ts';
 export const test = base.extend<{}, {}, typeof config>();
 ```
 
-Konteks fixture juga menyediakan pemeriksaan kebijakan URL, batas waktu,
-anggaran, artefak, serta pabrik locator dan assertion, seperti
-`expectable(target, factory)` untuk `expect(fixture)`. Lihat
-[Fixture kontribusi di `e2e/engine`](/reference/engine#extensions).
+`@e2e-dev/core/engine` mengekspor tiga helper untuk anggota ini:
+
+| Helper | Kegunaan |
+| --- | --- |
+| `expectable(target, matchers)` | Membuat `expect(member)` mengembalikan matcher yang dibuat dengan `step({ kind: 'assertion' })` |
+| `customLocator(screen, expression)` | Mengembalikan `Locator` untuk query kustom, dengan expression `{ kind: 'custom', type, value }` yang diteruskan utuh ke `locate` |
+| `scopeScreen(screen, wrap)` | Mengembalikan `Screen` yang menjalankan setiap query di dalam suatu scope, seperti WebView, dengan membungkusnya dalam expression kustom |
+
+Anggota tidak boleh menimpa anggota inti. `agentTools` adalah record nilai
+`defineTool` berdasarkan nama yang dipanggil model. Lihat
+[`extend` di `e2e/engine`](/reference/engine#extensions).
 
 ## Tab, jendela, dan pengguna kedua
 
-Tersedia mulai `e2e` 0.27.0.
-
 Engine dengan tab atau jendela mendeklarasikan `screens`, dengan `list`,
-`activate`, `close`, dan opsional `open`. Tes kemudian menjangkau masing-masing
-lewat [`context.screens()`](/reference/context), sementara `screen`-nya tetap
-pada yang pertama. Setiap panggilan menyebut layarnya di
-`OperationContext.screen`: id yang dikembalikan `list` Anda, atau
-`FIRST_SCREEN`. Jangan pernah memberi layar id `first`, karena itu adalah
-nilai `FIRST_SCREEN`. Baca atau bertindaklah pada layar itu tanpa
-menjadikannya aktif. Tanpa `screen`, panggilan menuju layar yang aktif,
-seperti panggilan agent.
+`focus`, `close`, dan opsional `open`. Tes mengakses tiap layar melalui
+[`context.screens()`](/reference/context), sementara `screen` tetap menunjuk
+ke layar pertama. Agent mendapat tool `switch_tab` dan `close_tab`.
 
-Dua anggota opsional lain dibangun di atasnya:
+Setiap pemanggilan menyebut layar melalui `call.screenId`: id yang dikembalikan
+`list`, atau `FIRST_SCREEN`. Jangan memberi layar id `first`, karena itulah
+nilai `FIRST_SCREEN`. Baca atau lakukan tindakan pada layar tersebut tanpa
+mengaktifkannya. Jika `screenId` tidak diberikan, pemanggilan menggunakan
+layar yang sedang fokus, sama seperti pemanggilan agent.
 
-- `members: { context?, screen? }` menambahkan metode ke `context` dan ke
-  setiap layar, seperti `url()` pada tab browser, sebagai pengganti fixture
-  baru.
-- `sibling()` mengembalikan handle baru dengan opsi yang sama, yang
-  memungkinkan `context.create()` membuka pengguna kedua yang terisolasi.
-
-Ketiganya bersifat tambahan, dan `spiVersion` tetap `1`. Lihat
-[Layar di `e2e/engine`](/reference/engine#screens).
+`context.create()` memanggil `worker.open()` lagi pada worker yang sama,
+sehingga setiap handle harus terisolasi dari handle lain yang dibuka worker
+tersebut. Jika tidak ada ruang untuk handle tambahan, lempar
+`UNSUPPORTED_CAPABILITY`. Lihat [Layar di `e2e/engine`](/reference/engine#screens).
 
 ## Kirim paket tool
 
