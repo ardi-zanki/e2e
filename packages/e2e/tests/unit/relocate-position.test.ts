@@ -103,6 +103,25 @@ describe('relocation with a recorded position', () => {
     });
   });
 
+  it('keeps a lone semantic twin retryable while the recorded test id may return', () => {
+    const result = relocateDescriptor(
+      {
+        role: 'button',
+        name: 'Set up',
+        testId: 'setup-primary',
+        position: { index: 0, of: 2, sharedContainer: true },
+        twinsWithoutTestId: true,
+      },
+      screen(button('q', 'Set up')),
+    );
+    expect(result).toEqual({
+      kind: 'failed',
+      failure: 'target-ambiguous',
+      candidates: ['q'],
+      twinLeft: true,
+    });
+  });
+
   it('hands off a recorded position that spans different rows, even at the same count', () => {
     const rows = screen(
       { ref: { id: 'r1', revision: 'r' }, role: 'row', children: [button('d1', 'Suspend')] },

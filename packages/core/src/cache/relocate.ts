@@ -296,7 +296,7 @@ export function relocateDescriptor(
   // order it follows is across rows now.
   const crossContainer =
     tier.kind === 'semantic'
-      ? (position !== undefined && position.of > 1 && matches.length > 1) || semanticTwinned
+      ? position !== undefined && position.of > 1 && matches.length > 1
       : position !== undefined &&
         position.of > 1 &&
         (position.sharedContainer !== true || spansContainers(matches, nodes));
@@ -309,7 +309,7 @@ export function relocateDescriptor(
     kind: 'failed',
     failure: 'target-ambiguous',
     candidates: matches,
-    ...(twinned ? { twinLeft: true } : {}),
+    ...(matches.length === 1 && twinned ? { twinLeft: true } : {}),
     ...(crossContainer ? { crossContainer: true } : {}),
   };
 }
