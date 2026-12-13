@@ -74,19 +74,14 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 });
 ```
 
-Agent menerima tool tersebut bersama tool yang dikonfigurasi, hanya untuk
-panggilan itu. Tool di sini menggantikan tool terkonfigurasi dengan nama yang
-sama. Executor kustom harus [menyatakan `tools: true`](/executors#what-the-executor-handles)
-agar dapat menggunakannya.
-
-Tool yang menghasilkan teks yang diketik agent dapat diputar ulang jika
-hasilnya sama dengan rekaman. Tool di sini menggantikan tool terkonfigurasi
-dengan nama yang sama, termasuk [service factory](#use-a-service-from-a-tool).
-Berikan nilai `defineTool` di sini, bukan factory; tes membaca service dari
-fixture `services`. Executor kustom harus
+Agent menerima tool ini bersama tool yang dikonfigurasi, hanya untuk
+panggilan tersebut. Tool yang diberikan di sini menggantikan tool
+terkonfigurasi dengan nama yang sama, termasuk [service factory](#use-a-service-from-a-tool).
+Berikan nilai `defineTool`, bukan factory; tes membaca service melalui fixture
+`services`. Executor kustom harus
 [menyatakan `tools: true`](/executors#what-the-executor-handles) agar dapat
-menggunakannya. Tool hanya-baca yang diberikan di sini mengikuti aturan
-[eksekusi dengan cache](#cached-runs).
+menggunakan tool ini. Tool hanya-baca yang diberikan di sini dapat diputar
+ulang seperti tool terkonfigurasi pada [eksekusi dengan cache](#cached-runs).
 
 ## Nyatakan fungsi tool
 
@@ -286,7 +281,7 @@ const captureEvidence = defineTool(
   berubah pada setiap eksekusi, sehingga replay berhenti di sini. Kembalikan
   nilai stabil, misalnya `{ saved: true }`, agar langkah dapat diputar ulang.
 
-## Device toolkits
+## Paket tool perangkat
 
 `@e2e-dev/mobile` menyediakan paket tool `mobileTools` dengan `open_app` dan
 `alert`. Gunakan spread untuk menambahkan tool Anda sendiri di sampingnya:

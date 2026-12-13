@@ -107,8 +107,10 @@ await context.openApp('com.example.app', { relaunch: true, permissions: { camera
 `context.setLocale` menetapkan bahasa dan wilayah perangkat pada simulator iOS
 atau perangkat Android, lalu e2e memulihkan pengaturan lama setelah tes
 berakhir. Panggil sebelum `app.open()` karena aplikasi iOS membaca locale saat
-diluncurkan. Tersedia mulai `@e2e-dev/mobile` 0.14.0. Untuk argumen peluncuran
-iOS yang hanya memengaruhi satu aplikasi, lihat catatan di bawah.
+diluncurkan. Seluruh perangkat berubah, jadi semua aplikasi menggunakan bahasa
+baru. Lihat [`setLocale`](/reference/mobile#setlocale) untuk tag yang diterima
+dan cara pemulihannya. Tersedia mulai `@e2e-dev/mobile` 0.14.0. Untuk argumen
+peluncuran iOS yang hanya memengaruhi satu aplikasi, lihat catatan di bawah.
 
 ```ts
 test('opens Settings in French', async ({ app, screen, context }) => {
@@ -128,7 +130,7 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 - Pada perangkat cloud, tetapkan `language` dan `locale` di
   `browserstack()` atau `testmu()`.
 
-### Build development Expo
+### Build Expo untuk pengembangan
 
 Build development (`expo-dev-client`) membuka dev launcher dan memuat JavaScript
 dari dev server. Pada simulator iOS, argumen peluncuran berikut langsung

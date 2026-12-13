@@ -172,12 +172,12 @@ memiliki `navigate`, luncurkan ulang aplikasi dalam hook tersebut.
 | `worker.dispose(options)` | Saat worker atau host berakhir | Menutup yang diluncurkan `start`. Selama `reuseSignal` belum dibatalkan, pertahankan lease untuk worker pengganti |
 | `dispose(options)` pada hasil `prepare` | Setelah worker terakhir berakhir, pada semua jalur keluar | Melepas sumber daya yang diperoleh `prepare` |
 
-`start` setiap worker menerima entri `WorkerData` miliknya sendiri sebagai
-`worker`, dan worker pengganti menerima entri yang sama. Entri tersebut
+`start` setiap worker menerima entri `WorkerData` miliknya sendiri melalui
+`options.worker`, dan worker pengganti menerima entri yang sama. Entri tersebut
 dikirim ke proses worker, jadi datanya harus dapat diserialisasi. Gunakan
-`options.env` untuk proses yang Anda mulai dan `options.log` untuk melaporkan
-progres. [Siklus hidup di `e2e/engine`](/reference/engine#lifecycle) memuat
-argumen dan anggaran setiap hook.
+`options.onEvent({ type: 'notice', message })` untuk melaporkan progres.
+[Siklus hidup di `e2e/engine`](/reference/engine#lifecycle) memuat argumen dan
+anggaran setiap hook.
 
 ## Node dan ref
 
