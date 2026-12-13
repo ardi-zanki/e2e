@@ -168,6 +168,12 @@ unik dan pisahkan data setiap tes berdasarkan ID itu. Pada tes di atas,
 `createInbox()` mengembalikan inbox dengan alamat unik, dan tes hanya membaca
 email yang dikirim ke alamat tersebut.
 
+## Gunakan service pada tool agent
+
+Tool agent juga dapat memanggil service. Jadikan entri `tools` sebagai fungsi
+yang menerima `{ services }` (tersedia mulai `e2e` 0.27.0), seperti dijelaskan
+di bagian [Gunakan service dari tool](/tools#use-a-service-from-a-tool).
+
 ## Apa yang dapat di-yield service
 
 Yield objek biasa dengan bentuk apa pun. Data di dalamnya disalin dengan

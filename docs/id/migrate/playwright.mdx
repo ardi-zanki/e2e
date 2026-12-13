@@ -250,14 +250,14 @@ keyboard, mouse, selector CSS, dan `evaluate`. Bagikan sebagai fixture:
 
 ```ts title="tests/page-models/account-page.ts"
 import type { Locator, Screen } from 'e2e';
-import type { Browser } from '@e2e-dev/web';
+import type { WebContext } from '@e2e-dev/web';
 
 export class AccountPage {
   readonly accountName: Locator;
 
   constructor(
     readonly screen: Screen,
-    readonly browser: Browser,
+    readonly context: WebContext,
   ) {
     this.accountName = screen.getByTestId('account-name');
   }
@@ -265,7 +265,7 @@ export class AccountPage {
   async filterByNote(note: string) {
     await this.screen.getByRole('button', 'Filter').click();
     await this.screen.getByRole('button', 'Note').click();
-    await this.browser.keyboard.type(note);
+    await this.context.keyboard.type(note);
   }
 }
 ```
@@ -275,8 +275,8 @@ import { test as base } from '@e2e-dev/web';
 import { AccountPage } from './page-models/account-page.ts';
 
 export const test = base.extend<{ accountPage: AccountPage }>({
-  accountPage: async ({ screen, browser }, use) => {
-    await use(new AccountPage(screen, browser));
+  accountPage: async ({ screen, context }, use) => {
+    await use(new AccountPage(screen, context));
   },
 });
 ```

@@ -48,50 +48,55 @@ Kerangka ini mengasumsikan adaptor `createClient` untuk platform Anda. Node-nya
 harus mengikuti [aturan pohon semantik](#nodes-and-refs).
 
 ```ts title="src/index.ts" expandable
-import { ConfigurationError, defineEngine, resolveExpression, type EngineHandle } from '@e2e-dev/core/engine';
+import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
-export function hyperdrive(options: { device: string }): EngineHandle {
-  const client = createClient(options);
-  let bundleId = '';
+export function hyperdrive(options: { device: string }) {
   return defineEngine({
     name: 'hyperdrive',
     version: '1.0.0',
-    spiVersion: 1,
     platform: 'ios',
-    validateApp(app, { targetName }) {
-      if (app.bundleId === undefined) {
-        throw new ConfigurationError('INVALID_CONFIG', `target "${targetName}" needs app.bundleId`);
-      }
+    validate(app, { fileApp }) {
+      if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive cannot open a local file');
+      if (typeof app['bundleId'] !== 'string') throw new ConfigurationError('INVALID_CONFIG', 'app.bundleId is required');
+      return { appIdentity: app['bundleId'] };
     },
-    async init(info) {
-      bundleId = info.app.bundleId!;
-      await client.boot();
-    },
-    async dispose(context) { await client.shutdown({ signal: context.signal }); },
-    async observe() {
-      const screen = await client.snapshot();
+    async start({ app, signal }) {
+      const device = await connectDevice(options.device, { signal });
+      const bundleId = String(app.declared['bundleId']);
       return {
-        location: screen.title,
-        // One root with a stable id: `perform(root, swipe)` is the viewport swipe.
-        root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
-        viewport: screen.viewport,
+        // One isolated app instance per test, and one more per context.create().
+        async open({ signal, onEvent }) {
+          const session = await device.launch(bundleId, { signal });
+          session.onLog((text) => onEvent?.({ type: 'console', level: 'info', text }));
+          return {
+            async observe() {
+              const screen = await session.snapshot();
+              return {
+                location: screen.title,
+                // One root with a stable id: `perform(root, swipe)` is the viewport swipe.
+                root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
+                viewport: screen.viewport,
+              };
+            },
+            async locate(expression) {
+              const screen = await session.snapshot();
+              return resolveExpression(expression, screen.nodes);
+            },
+            actions: { kinds: ['tap', 'fill', 'swipe'] },
+            async perform(ref, action) {
+              switch (action.kind) {
+                case 'tap': return session.tap(ref.id);
+                case 'fill': return session.type(ref.id, action.value);
+                case 'swipe': return session.scroll(ref.id === 'root' ? undefined : ref.id, action.direction);
+              }
+            },
+            async back() { await session.back(); },
+            async restart() { await session.relaunch(); },
+            async dispose() { await session.close(); },
+          };
+        },
+        async dispose() { await device.disconnect(); },
       };
-    },
-    async locate(expression) {
-      const screen = await client.snapshot();
-      return resolveExpression(expression, screen.nodes);
-    },
-    actions: ['tap', 'fill', 'swipe'],
-    async perform(ref, action) {
-      switch (action.kind) {
-        case 'tap': return client.tap(ref.id);
-        case 'fill': return client.type(ref.id, action.value);
-        case 'swipe': return client.scroll(ref.id === 'root' ? undefined : ref.id, action.direction);
-      }
-    },
-    session: {
-      async back() { await client.back(); },
-      async restart() { await client.relaunch(bundleId); },
     },
   });
 }
@@ -265,22 +270,22 @@ langkah `<fixture>.<method>`, lengkap dengan artefak dan kegagalannya sendiri.
 Fixture berjalan di proses runner, di samping tes.
 
 ```ts
-fixtures: {
-  device: (context) => context.fixture('device', {
-    async setNetwork(state: 'online' | 'offline') { await client.network(state); },
-    async home() { await client.home(); },
-  }, {
-    setNetwork: { kind: 'resource', label: (state) => state },
-    home: { kind: 'resource' },
-  }),
+extend(step) {
+  return {
+    context: {
+      setNetwork: step({ name: 'context.setNetwork', label: (state: 'online' | 'offline') => state }, (call, state) => session.network(state, call.signal)),
+      home: step({ name: 'context.home' }, (call) => session.home(call.signal)),
+    },
+    metadata: { deviceName: session.deviceName },
+  };
 },
 ```
 
 ```ts title="tests/fixtures.ts"
 import { test as base } from 'e2e';
-import type { Device } from 'e2e-engine-hyperdrive';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{ device: Device }>();
+export const test = base.extend<{}, {}, typeof config>();
 ```
 
 Konteks fixture juga menyediakan pemeriksaan kebijakan URL, batas waktu,

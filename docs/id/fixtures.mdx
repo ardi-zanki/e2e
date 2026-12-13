@@ -108,9 +108,9 @@ yang Anda berikan ke `use`:
 
 ```ts title="tests/fixtures.ts"
 export const test = base.extend({
-  device: async ({ device }, use) => {
-    await device?.setPermission('camera', 'deny');
-    await use(device);
+  app: async ({ app }, use) => {
+    await app.open('/dashboard');
+    await use(app);
   },
 });
 ```
@@ -155,9 +155,9 @@ import type config from '../e2e.config.ts';
 
 export const test = base.extend<{ signedOut: void }, {}, typeof config>({
   /** Signs the app out. On iOS, the keychain is cleared first, since `app.clearState()` doesn't clear it. */
-  signedOut: async ({ app, platform, device }, use) => {
-    if (platform === 'ios') {
-      await device.clearKeychain();
+  signedOut: async ({ app, context }, use) => {
+    if (context.platform === 'ios') {
+      await context.clearKeychain();
     }
 
     await app.clearState();
@@ -172,8 +172,8 @@ menjalankannya:
 ```ts title="tests/menu.e2e.ts"
 import { test } from './fixtures.ts';
 
-test('closes the menu with Escape', { platforms: ['web'] }, async ({ browser }) => {
-  await browser.keyboard.press('Escape');
+test('closes the menu with Escape', { platforms: ['web'] }, async ({ context }) => {
+  await context.keyboard.press('Escape');
 });
 ```
 

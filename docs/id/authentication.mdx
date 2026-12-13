@@ -34,7 +34,7 @@ memilih tes tersebut:
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, screen, session, browser }) => {
+test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, screen, session, context }) => {
   const admin = credentials.user('admin');
 
   await app.open('/login');
@@ -42,7 +42,7 @@ test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, scree
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(context).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toContainText('admin');
 
   await session.save('admin');
@@ -56,10 +56,10 @@ test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, scree
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen, browser }) => {
+test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen, context }) => {
   await app.open('/dashboard');
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(context).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toHaveText(
     'Welcome back, admin!',
   );
@@ -257,14 +257,14 @@ import { expect, credentials } from 'e2e';
 
 const PERSONAS = ['buyer', 'admin'] as const;
 
-test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ app, screen, session, browser }) => {
+test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ app, screen, session, context }) => {
   for (const name of PERSONAS) {
     const user = credentials.user(name);
     await app.open('/login');
     await screen.getByLabel('Username').fill(user.username);
     await screen.getByLabel('Password').fill(user.password);
     await screen.getByRole('button', 'Sign in').tap();
-    await expect(browser).toHaveURL('/dashboard');
+    await expect(context).toHaveURL('/dashboard');
     await session.save(name);
     await app.open('/logout');
   }
@@ -294,6 +294,37 @@ for (const persona of ['buyer', 'admin'] as const) {
 Setiap nama merujuk ke entri `agents`, entri `credentials`, dan sesi yang
 disimpan. Jika persona tidak memerlukan sesi terpisah,
 [jalankan satu alur dengan beberapa agent](/agents#one-flow-several-personas).
+
+## Dua pengguna dalam satu tes
+
+Tersedia mulai `e2e` 0.27.0 dengan `@e2e-dev/web` 0.18.0.
+
+`context.create()` menambahkan pengguna kedua ke tes: browser context lain
+dalam browser yang sama, dengan cookie, `app`, `screen`, dan `agent` sendiri.
+Sebut nama sesi tersimpan yang menjadi titik awalnya, lalu cantumkan sesi itu
+di opsi `sessions` tes agar tes setup-nya dijalankan lebih dulu.
+
+```ts title="tests/review.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ app, screen, context }) => {
+  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
+  await app.open('/documents/42');
+  await reviewer.app.open('/documents/42');
+
+  await screen.getByLabel('Comment').fill('Ready for review');
+  await screen.getByRole('button', 'Post').tap();
+
+  await expect(reviewer.screen.getByText('Ready for review')).toBeVisible();
+});
+```
+
+- Tanpa `session`, context baru dimulai dalam keadaan keluar pada target browser dan Electron.
+- Laporan mencantumkan langkah dan video atas nama context tersebut, lalu menutupnya bersama tes.
+- Fitur ini tersedia pada target web, bidi, Electron, dan mobile. Electron dan mobile tidak menyimpan sesi, jadi `session` tidak berlaku di sana: proses kedua Electron dimulai dengan data kosong, sedangkan mobile memakai perangkat kosong lain dari pool target dengan data aplikasi yang sudah ada. Target desktop tidak mendukungnya.
+
+Lihat [`context.create`](/reference/context#create) untuk aturan nama dan error.
 
 ## Selanjutnya
 

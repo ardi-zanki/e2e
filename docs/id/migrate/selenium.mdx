@@ -64,13 +64,13 @@ assertEquals("Welcome back, admin!",
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test('signs in', async ({ app, screen, browser }) => {
+test('signs in', async ({ app, screen, context }) => {
   const admin = credentials.user('admin');
   await app.open('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(context).toHaveURL('/dashboard');
   await expect(screen.getByRole('status')).toHaveText('Welcome back, admin!');
 });
 ```

@@ -112,38 +112,38 @@ direktori proyek:
   </Tab>
 </Tabs>
 
-Percayai proyek di Codex, dan mulai sesi baru di klien mana pun. Jika target
-Anda mendefinisikan `app.command`, sesi menjalankan aplikasi Anda dan mencetak
-URL serta port-nya. Konfigurasi membaca environment server MCP, bukan shell
-agent Anda.
+Trust the project in Codex, and start a new session in any client. If your
+target defines an `app.command`, the session starts your app and prints its
+URL and port. The config reads the MCP server's environment, not your
+agent's shell.
 
-Lihat [Penyiapan](/reference/mcp#setup) untuk `claude mcp add`, package
-manager lain, dan error `Connection closed`. Tanpa `e2e.config.ts`, agent
-membuka sesi dengan [menyebut engine-nya](/reference/mcp#without-a-config).
+See [Setup](/reference/mcp#setup) for `claude mcp add`, other package
+managers, and a `Connection closed` error. Without an `e2e.config.ts`, the
+agent opens a session by [naming the engine](/reference/mcp#without-a-config).
 
-## Minta kepada agent
+## Ask the agent
 
-- "Tambahkan checkbox Remember me ke formulir login. Periksa di aplikasi dengan e2e."
-- "Tulis tes untuk checkout selagi kamu menelusurinya di aplikasi."
-- "Reproduksi issue #123 di aplikasi dan rekam videonya."
+- "Add a Remember me checkbox to the login form. Check it in the app with e2e."
+- "Write a test for checkout while you walk it in the app."
+- "Reproduce issue #123 in the app and record a video."
 
-Tambahkan "headed" untuk menonton browser atau simulator lokal.
+Add "headed" to watch a local browser or simulator.
 
-## Bagaimana agent menulis dan menjalankan tes
+## How an agent writes and runs a test
 
-Skill menyuruh agent membaca konfigurasi dan satu tes yang sudah ada lebih
-dulu. Dengan `e2e mcp`, agent kemudian menelusuri alur dalam sebuah sesi.
-Setiap tindakan dijawab dengan [baris tes](/reference/mcp#test_lines) yang
-mengulanginya, dan agent mencoba baris lain, seperti assertion, dengan
-[`run_code`](/reference/mcp#run_code) sebelum menuliskannya:
+The skill tells your agent to read your config and an existing test first.
+With `e2e mcp`, it then walks the flow in a session. Each action answers
+with the [test line](/reference/mcp#test_lines) that repeats it, and the
+agent tries any other line, such as an assertion, with
+[`run_code`](/reference/mcp#run_code) before it writes it:
 
 ```text wrap
 Tapped #n31.
 Test line: await screen.getByRole("button", "Sign in").tap();
 ```
 
-Setiap tes memeriksa satu perilaku: siapkan state awal, bertindak menuju satu
-tujuan, lalu periksa hasilnya di akhir.
+Each test checks one behavior: arrange the starting state, act toward one
+goal, then check the outcome at the end.
 
 ```ts title="tests/shop.e2e.ts"
 import { test, expect } from 'e2e';
@@ -233,6 +233,26 @@ Skill `migrate-to-e2e` memindahkan rangkaian tes Playwright, Cypress,
 Selenium, Appium, Detox, Maestro, atau TesterArmy ke e2e satu bagian per sesi,
 selagi rangkaian tes lama tetap berjalan. Lihat
 [Biarkan agent memigrasikan rangkaian tes](/migrate#let-an-agent-migrate-the-suite).
+
+## Gunakan aplikasi desktop
+
+Skill `desktop-computer-use` memungkinkan agent menggunakan aplikasi native
+di komputer Anda, misalnya untuk membuka kalkulator dan menghitung 12 × 34.
+Agent membuka aplikasi melalui `e2e mcp` tanpa proyek atau konfigurasi,
+membaca kontrol sebagai teks dari pohon aksesibilitas, lalu berinteraksi
+dengannya. Di sebagian besar aplikasi, pointer dan keyboard Anda tetap bebas.
+Pasang skill melalui plugin atau dengan
+`npx skills add e2e-inc/e2e --skill desktop-computer-use`. Skill berjalan di
+sistem yang mendukung [engine desktop](/desktop); pada sesi pertama, agent
+akan diminta memasang engine sekali di `~/.e2e/engines`.
+
+Skill ini cocok untuk aplikasi yang tersusun dari kontrol seperti tombol,
+daftar, formulir, dan layar pengaturan. Konten yang digambar sendiri oleh
+aplikasi, seperti kisi sel spreadsheet atau kanvas desain, tidak tersedia di
+pohon aksesibilitas. Di macOS, aplikasi yang berada di latar belakang
+menonaktifkan perintah seperti Bold dan Save. Karena itu, agent membawa
+aplikasi ke depan saat mengedit dokumen: pointer Anda tetap bebas, tetapi
+ketikan masuk ke aplikasi tersebut selama berada di depan.
 
 ## Selanjutnya
 

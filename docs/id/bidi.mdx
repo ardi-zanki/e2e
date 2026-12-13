@@ -98,12 +98,12 @@ sendiri, sehingga tidak memiliki cookie, penyimpanan, atau tab dari tes lain.
 import { test } from '@e2e-dev/bidi';
 import { expect } from 'e2e';
 
-test('signs in', async ({ app, browser, screen }) => {
+test('signs in', async ({ app, screen, context }) => {
   await app.open('/sign-in');
   await screen.getByLabel('Email').fill('ada@example.test');
   await screen.getByRole('button', 'Sign in').tap();
-  await expect(browser).toHaveURL(/\/dashboard$/);
-  expect(await browser.cookies()).toContainEqual(expect.objectContaining({ name: 'session' }));
+  await expect(context).toHaveURL(/\/dashboard$/);
+  expect(await context.cookies()).toContainEqual(expect.objectContaining({ name: 'session' }));
 });
 ```
 

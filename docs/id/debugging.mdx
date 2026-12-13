@@ -111,33 +111,31 @@ What the app logged, oldest first, with the step it happened in.
 
 </Accordion>
 
-`--trace` menyimpan halaman untuk setiap tes dalam sebuah eksekusi, termasuk
-yang lolos. Lihat [`trace`](/reference/config#trace) untuk mode-modenya dan
-[Isi halaman trace](/reference/config#what-a-trace-page-holds) untuk setiap
-bagiannya.
+`--trace` keeps a page for every test of a run, passing ones included. See
+[`trace`](/reference/config#trace) for the modes and
+[What a trace page holds](/reference/config#what-a-trace-page-holds) for
+each part.
 
-## Lihat layar dan log aplikasi
+## Look at the screen and the app log
 
-Bagian **Screen at failure** berisi screenshot dan pohon semantik yang dilihat
-tes. Bandingkan keduanya dengan locator atau ekspektasi yang gagal.
+The **Screen at failure** section has the screenshot and the semantic tree
+the test saw. Compare them with the locator or the expectation that failed.
 
-Bagian **App log** berisi output konsol aplikasi, exception yang tidak
-tertangkap, dan request yang gagal, masing-masing dengan langkahnya. Periksa
-bagian ini ketika assertion membaca nilai salah yang sama sepanjang waktu:
-request yang gagal sering menjelaskannya. Assertion yang hasil pembacaannya
-berubah-ubah berarti berlomba dengan aplikasi.
+The **App log** section has the app's console output, uncaught exceptions,
+and failed requests, each with its step. Check it when an assertion read the
+same wrong value the whole time: a failed request often explains it. An
+assertion whose readings changed raced the app.
 
 <a id="artifacts" /><a id="console-output" />
 
-Screenshot, video apa pun, dan unduhan adalah file di direktori tes.
-[Apa yang ditangkap sebuah eksekusi](/reference/config#what-a-run-captures)
-mencantumkannya. `console.log` di dalam tes dicetak selagi tes berjalan, di
-bawah [heading yang menyebut nama tes](/reference/reporters#console-output).
+The screenshot, any video, and downloads are files in the test's directory.
+[What a run captures](/reference/config#what-a-run-captures) lists them. A
+`console.log` in the test prints while it runs, under a
+[heading that names the test](/reference/reporters#console-output).
 
-## Tonton langsung
+## Watch it happen
 
-Jalankan ulang tes dengan browser yang terlihat. Tambahkan `--video` untuk
-merekam eksekusinya.
+Rerun the test with a visible browser. Add `--video` to record the run.
 
 <CodeGroup>
 ```bash npm
@@ -153,19 +151,18 @@ bunx e2e run tests/todos.e2e.ts --headed
 ```
 </CodeGroup>
 
-Setiap rekaman masuk ke direktori percobaannya, dan ringkasan kegagalan
-mencetak jalurnya. Di CI, atur `video: 'on-first-retry'` di konfigurasi. Tes
-yang lolos pada percobaan pertama tidak merekam apa pun, dan tes flaky
-meninggalkan rekaman percobaan ulangnya.
+Each recording goes into its attempt's directory, and the failure recap
+prints its path. In CI, set `video: 'on-first-retry'` in the config. A test
+that passes the first time records nothing, and a flaky test leaves a
+recording of its retry.
 
-[Perekaman](/reference/config#recording) memuat setiap mode, pengaturan mana
-yang menang, dan apa yang terjadi pada engine yang tidak dapat merekam.
+[Recording](/reference/config#recording) has every mode, which setting wins,
+and what happens on an engine that can't record.
 
-## Telusuri tes langkah demi langkah
+## Step through a test
 
-`--step` menjalankan langkah pertama, lalu menahan setiap langkah berikutnya
-sampai Anda menekan tombol. Tambahkan `--headed` untuk menonton browser di
-antara langkah.
+`--step` runs the first step, then holds each later step until you press a
+key. Add `--headed` to watch the browser between steps.
 
 <CodeGroup>
 ```bash npm
@@ -181,26 +178,24 @@ bunx e2e run tests/checkout.e2e.ts --step --headed
 ```
 </CodeGroup>
 
-Pada prompt, Enter menjalankan langkah yang ditahan, `s` menampilkan layar,
-`l` menampilkan log aplikasi, dan `q` menghentikan eksekusi. Waktu jeda tidak
-dihitung terhadap batas waktu langkah, tes, atau eksekusi.
-[Mode langkah](/reference/cli#step-mode) mencantumkan setiap tombol dan apa
-yang berjalan tanpa jeda.
+At the prompt, Enter runs the held step, `s` shows the screen, `l` shows the
+app log, and `q` stops the run. Paused time doesn't count against step,
+test, or run timeouts. [Step mode](/reference/cli#step-mode) lists every key and what runs
+without pausing.
 
 <a id="step-through-a-test-without-a-terminal" />
 
-Tanpa terminal, seperti di shell milik coding agent, `--step` menjalankan tes
-di latar belakang dan kembali pada langkah pertama yang ditahan beserta
-layarnya. Jalankan `e2e run --step next` untuk setiap langkah berikutnya,
-`--step rest` untuk menjalankan sisanya, atau `--step stop` untuk mengakhiri
-eksekusi. Lihat [Perintah langkah](/reference/cli#step-commands).
+Without a terminal, as in a coding agent's shell, `--step` runs the test in
+the background and returns at the first held step with its screen. Run
+`e2e run --step next` for each later step, `--step rest` to run the rest, or
+`--step stop` to end the run. See
+[Step commands](/reference/cli#step-commands).
 
-## Jeda sebuah tes
+## Pause a test
 
-Dengan [`screen.pause()`](/reference/screen#screen-pause), Anda dapat menjeda
-tes pada sebuah baris, dengan aplikasi terbuka, sampai Anda melanjutkannya.
-Tes dijeda setiap kali baris itu berjalan, seperti pada setiap putaran
-perulangan.
+With [`screen.pause()`](/reference/screen#screen-pause), you can pause the
+test at a line, with the app open, until you resume it. The test is paused
+each time the line runs, such as on every pass of a loop.
 
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
@@ -211,18 +206,18 @@ test('pays with a card', async ({ app, screen }) => {
 });
 ```
 
-Jalankan tes dengan `--headed` untuk melihat browser selagi dijeda. Tekan
-Enter untuk melanjutkan, atau `s` dan `l` untuk layar dan log aplikasi, seperti
-pada prompt `--step`. Tanpa terminal, lanjutkan dengan `e2e run --step next`
-dari shell lain di direktori yang sama. Di CI, `screen.pause()` langsung
-menggagalkan tes, jadi hapus sebelum commit.
+Run the test with `--headed` to look at the browser while it's paused. Press
+Enter to resume, or `s` and `l` for the screen and the app log, as at a
+`--step` prompt. Without a terminal, resume with `e2e run --step next` from
+another shell in the same directory. In CI, `screen.pause()` fails the test
+immediately, so remove it before committing.
 
 <a id="agent-steps" />
 
-## Periksa apa yang dikirim ke model
+## Check what the model was sent
 
-Jalankan ulang langkah `agent.act` atau `agent.assert` secara langsung dan
-rekam apa yang dilakukan agent:
+Rerun an `agent.act` or `agent.assert` step live and record what the agent
+did:
 
 <CodeGroup>
 ```bash npm

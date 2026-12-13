@@ -18,11 +18,12 @@ driver native yang berjalan di dalam proses tes. Tes memakai API `agent`,
   memperbarui.
 </Warning>
 
-Engine ini hanya berjalan di macOS 13 atau yang lebih baru. Konfigurasi dengan
-target desktop tetap dapat dimuat di Windows dan Linux, dan target lainnya
-dapat dijalankan di sana jika dipilih dengan `--target`. Eksekusi yang
-menyertakan target desktop berhenti dengan `UNSUPPORTED_CAPABILITY` sebelum
-tes apa pun dimulai.
+Engine ini berjalan di macOS 13 atau yang lebih baru, serta Windows 10 atau
+yang lebih baru pada x64. Platformnya mengikuti OS tempat konfigurasi dimuat:
+`macos` atau `windows`, sehingga `platforms` pada tes memilih OS tempat tes
+dijalankan. Konfigurasi dengan target desktop tetap dapat dimuat di Linux dan
+target lainnya dapat dijalankan di sana jika dipilih dengan `--target`.
+Eksekusi yang menyertakan target desktop berhenti sebelum tes dimulai.
 
 ## Penyiapan
 
@@ -41,17 +42,27 @@ pnpm add --save-dev e2e @e2e-dev/desktop
 bun add --dev e2e @e2e-dev/desktop
 ```
 </CodeGroup>
-
-Di macOS, aplikasi yang menjalankan e2e memerlukan dua izin di **System
-Settings > Privacy & Security**. Aplikasi itu adalah terminal, IDE, atau agent
-CI Anda.
+<Tabs>
+  <Tab title="macOS">
+Aplikasi yang menjalankan e2e memerlukan dua izin di **System Settings >
+Privacy & Security**. Aplikasi itu adalah terminal, IDE, atau runner CI Anda.
 
 - **Accessibility**, untuk membaca dan mengendalikan aplikasi.
 - **Screen Recording**, untuk screenshot.
 
-npm memasang driver untuk Mac Anda bersama engine, sebagai
+npm memasang driver untuk Mac bersama engine, sebagai
 `@e2e-dev/desktop-darwin-arm64` atau `@e2e-dev/desktop-darwin-x64`. Anda tidak
 memerlukan Rust atau Xcode.
+  </Tab>
+  <Tab title="Windows">
+Windows tidak meminta izin. Jalankan e2e di sesi desktop yang sudah masuk,
+bukan sebagai service: engine membaca dan mengendalikan jendela melalui UI
+Automation.
+
+npm memasang driver bersama engine sebagai `@e2e-dev/desktop-win32-x64`. Anda
+tidak memerlukan Rust atau Visual Studio.
+  </Tab>
+</Tabs>
 
 Periksa penyiapan Anda:
 
@@ -168,13 +179,10 @@ tetap aktif, jendela mana pun yang memegang fokus, sampai ditutup. Setelah itu,
 `screen` kembali membaca jendela yang sedang fokus.
 
 ```ts
-const settings = await desktop.waitForWindow(() =>
+const settings = await context.waitForScreen(() =>
   screen.getByRole('button', 'Settings…').tap(),
 );
-await expect(screen.getByRole('checkbox', 'Launch at login')).toBeVisible();
-
-const main = await desktop.window({ title: 'My App' });
-await main.activate();
+await expect(settings.getByRole('checkbox', 'Launch at login')).toBeVisible();
 await settings.close();
 ```
 
@@ -184,6 +192,25 @@ menerima string persis atau `RegExp`. Gunakan `desktop.window()` untuk jendela
 yang dibuka aplikasi sendiri. Lihat
 [Jendela dan jendela aktif](/reference/desktop#windows-and-the-active-window)
 untuk jendela mana yang dibaca `screen` ketika tes tidak memilih satu pun.
+
+## Uji aplikasi menu bar
+
+Tersedia mulai `@e2e-dev/desktop` 0.2.0.
+
+Di macOS, `screen` membaca status item aplikasi di sisi kanan menu bar,
+beserta jendela aktif. Setiap item adalah `menuitem` di dalam `menubar`.
+Ketuk item untuk membuka menunya, lalu ketuk lagi untuk menutupnya.
+
+```ts
+await app.open();
+await screen.getByRole('menuitem', 'Focus').tap();
+await screen.getByRole('menuitem', 'Start focus').tap();
+await expect(screen.getByRole('menuitem', 'Focus 25:00')).toBeVisible();
+```
+
+Aplikasi tanpa ikon Dock hanya membuka status item, tanpa jendela. Lihat
+[Status item](/reference/desktop#status-items) untuk mengetahui cara item
+dinamai dan hal yang tidak dapat dilakukan tanpa jendela.
 
 ## Apa yang berbeda dari web
 
@@ -195,7 +222,7 @@ untuk jendela mana yang dibaca `screen` ketika tes tidak memilih satu pun.
 | Select | `selectOption` mencocokkan berdasarkan label opsi, bukan indeks. Untuk combo box yang dapat diedit, gunakan `fill()` sebagai gantinya. Lihat [Select](/reference/desktop#select) |
 | Jendela | `screen` membaca [jendela aktif](#work-with-several-windows), beserta sheet dan menu yang terbuka. Jendela yang diminimalkan dan baris yang tergulir keluar dari daftarnya terbaca sebagai tersembunyi, jadi `getByRole` melewatinya. Lihat [Visibilitas](/reference/desktop#visibility) |
 | Pembacaan | Jika layar terkunci atau jendela terlalu dalam atau terlalu besar untuk dibaca utuh, locator terus mencoba ulang sampai batas waktu alih-alih mengembalikan negatif palsu. Lihat [Membaca jendela](/reference/desktop#reading-a-window) |
-| Menu bar | Menu bar aplikasi belum dapat dibaca; picu item menu dengan pintasan tombol (`press`). |
+| Menu bar | Menu aplikasi (File, Edit) belum dapat dibaca; picu itemnya dengan pintasan tombol (`press`). [Status item](#uji-aplikasi-menu-bar) dapat dibaca. |
 | Konten web | Jendela browser, aplikasi Electron, dan web view tidak didukung. Gunakan `@e2e-dev/web` untuk aplikasi web dan [`@e2e-dev/electron`](/electron) untuk aplikasi Electron. |
 | Worker | Dibatasi satu worker per target desktop. Jika Anda menjalankan dua target desktop dengan `physicalInput: true`, atur `workers: 1` agar keduanya tidak berebut kursor dan keyboard. |
 | Scrolling | `scrollTo(edge)` tidak didukung. Gunakan `scrollUntilVisible` sebagai gantinya. |

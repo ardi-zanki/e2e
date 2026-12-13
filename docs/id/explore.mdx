@@ -211,6 +211,23 @@ Explore menggunakan target, perintah aplikasi, model, dan agent dari
 Agent yang berjalan di [coding agent Anda](/subscriptions#use-your-coding-agent)
 melakukan eksplorasi di sana dan tidak memerlukan model.
 
+## Abaikan temuan yang sudah ditinjau
+
+Jalankan `explore` kembali dengan `--exclude-findings` dan berikan jalur file
+artifact temuan dari eksekusi sebelumnya. e2e mencocokkan temuan baru dengan
+temuan yang sudah ditinjau berdasarkan lokasinya, ringkasan, dan bukti; temuan
+yang cocok tidak dilaporkan lagi.
+
+```bash
+npx e2e explore --exclude-findings .e2e/artifacts/explore/findings.json
+```
+
+File tersebut dapat berupa artifact temuan yang sudah ada, file yang
+disimpan dari run sebelumnya, atau Markdown dengan satu temuan per bagian.
+Explore membandingkan judul dan penjelasan dengan temuan baru tanpa
+membedakan kapitalisasi, tanda baca, atau spasi. Gunakan `--list` untuk
+melihat temuan yang akan dilewati tanpa memulai sesi.
+
 ## Jalankan eksplorasi dari kode
 
 Untuk memulai eksplorasi dari kode Anda sendiri dengan nilai konfigurasi,
