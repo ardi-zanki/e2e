@@ -316,7 +316,7 @@ export function relocateDescriptor(
     kind: 'failed',
     failure: 'target-ambiguous',
     candidates: matches,
-    ...(semanticTwinRefused || (matches.length === 1 && twinned) ? { twinLeft: true } : {}),
+    ...((semanticTwinRefused && position !== undefined) || (matches.length === 1 && twinned) ? { twinLeft: true } : {}),
     ...(crossContainer ? { crossContainer: true } : {}),
   };
 }
