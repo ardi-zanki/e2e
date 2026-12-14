@@ -288,19 +288,21 @@ export function relocateDescriptor(
     descriptor.twinsWithoutTestId === true &&
     (descriptor.countedOnEarlierLook !== true || position !== undefined);
   const twinned = (countedNamed && !earlierLookProven) || semanticTwinned;
-  // Any ambiguous semantic fallback after test-id churn must stay marked as
-  // a twin refusal, even when an older recording lacks `twinsWithoutTestId`.
-  // That marker blocks point and viewport fallbacks while still allowing a
-  // later look to restore the recorded test id.
-  const semanticTwinRefused = tier.kind === 'semantic' && (semanticTwinned || matches.length > 1);
+  // A positioned semantic ambiguity after test-id churn must be marked as a
+  // refusal even when an older recording lacks `twinsWithoutTestId`. Without
+  // a recorded position, a multi-match semantic refusal stays terminal, so it
+  // cannot turn into a wait that changes existing point relocation behavior.
+  const semanticTwinRefused =
+    tier.kind === 'semantic' && (semanticTwinned || (matches.length > 1 && position !== undefined));
   const alone = matchesByPlace(tier) ? position?.of === 1 : !twinned;
   if (matches.length === 1 && alone) return { kind: 'found', id: matches[0]! };
   // A place recorded across containers, or stored before the recorder proved
   // one, is an order no count can make trustworthy. Nor is one whose live
   // matches have since split across containers, whatever their count: the
-  // order it follows is across rows now. After test-id churn, only a lone
-  // semantic twin left by an unproven position is terminal; multiple semantic
-  // matches remain retryable so a later look can restore the test id.
+  // order it follows is across rows now. After test-id churn, a positioned
+  // semantic ambiguity stays retryable so a later look can restore the test
+  // id; without a recorded position it is terminal and cannot justify waiting
+  // or choosing by order.
   const crossContainer =
     tier.kind === 'semantic'
       ? semanticTwinRefused &&
@@ -320,7 +322,11 @@ export function relocateDescriptor(
     kind: 'failed',
     failure: 'target-ambiguous',
     candidates: matches,
-    ...(semanticTwinRefused || (matches.length === 1 && twinned) ? { twinLeft: true } : {}),
+    ...(
+      (semanticTwinRefused && position !== undefined) || (matches.length === 1 && twinned)
+        ? { twinLeft: true }
+        : {}
+    ),
     ...(crossContainer ? { crossContainer: true } : {}),
   };
 }

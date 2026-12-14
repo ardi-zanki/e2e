@@ -556,6 +556,7 @@ async function relocate(
 ): Promise<Relocated> {
   let last: Relocated = { kind: 'failed', failure: 'target-not-found' };
   let refused = false;
+  let refusedAt: number | undefined;
   let waitingForBox = false;
   let held: number | undefined;
   const settled = await pollSettled(host, (screen): Relocated | undefined => {
@@ -565,7 +566,10 @@ async function relocate(
     if (result.kind === 'failed') {
       // Keep the refusal while looking for the recorded test id. Later looks
       // can show more twins or none, and neither justifies a fallback.
-      refused ||= result.failure === 'target-ambiguous' && result.twinLeft === true;
+      if (result.failure === 'target-ambiguous' && result.twinLeft === true) {
+        refused = true;
+        if (refusedAt === undefined && rank !== undefined && rank > 0) refusedAt = rank;
+      }
       // A new look-alike cannot stand in for the unique control we saw without
       // a usable box. A twin refusal is no such look-alike: the recorded test
       // id is gone from this look and may come back.
@@ -580,7 +584,15 @@ async function relocate(
     }
     const node = screen.nodes.get(result.id);
     const found = node === undefined ? undefined : { ...result, node, screen };
-    if (found !== undefined && usable(found)) return found;
+    if (found !== undefined && usable(found)) {
+      // Once a semantic tier refused candidates, don't let a later single
+      // survivor from that same tier masquerade as the recorded test id.
+      if (refusedAt !== undefined && rank !== undefined && rank >= refusedAt) {
+        last = { kind: 'failed', failure: 'target-ambiguous', candidates: [found.id], twinLeft: true, screen };
+        return undefined;
+      }
+      return found;
+    }
     waitingForBox ||= found !== undefined;
     // The look-alikes of an earlier look no longer stand for a node this one found.
     if (!refused) last = { kind: 'failed', failure: 'target-not-found' };
@@ -640,6 +652,7 @@ async function relocateEnds(
   places?: { readonly source: (relocated: Relocated) => boolean; readonly destination: (relocated: Relocated) => boolean },
 ): Promise<Ends | undefined> {
   const refused = new Set<TraceTargetDescriptor>();
+  const refusedAt = new Map<TraceTargetDescriptor, number>();
   let latest: Ends | undefined;
   const guardSource = pointGroupGuard(source, places?.source);
   const guardDestination = pointGroupGuard(destination, places?.destination);
@@ -651,11 +664,19 @@ async function relocateEnds(
     const strongest = strongerTier(held.get(descriptor), rank);
     if (strongest !== undefined) held.set(descriptor, strongest);
     if (result.kind === 'found') {
+      const refusalRank = refusedAt.get(descriptor);
+      if (refusalRank !== undefined && rank !== undefined && rank >= refusalRank) {
+        const blocked = { kind: 'failed', failure: 'target-ambiguous', candidates: [result.id], twinLeft: true } as const;
+        return { relocated: { ...blocked, screen }, wait: retryable(blocked, descriptor) };
+      }
       const node = screen.nodes.get(result.id);
       if (node === undefined) return { relocated: { kind: 'failed', failure: 'target-not-found' }, wait: true };
       return { relocated: { ...result, node, screen }, wait: false };
     }
-    if (result.failure === 'target-ambiguous' && result.twinLeft === true) refused.add(descriptor);
+    if (result.failure === 'target-ambiguous' && result.twinLeft === true) {
+      refused.add(descriptor);
+      if (rank !== undefined && rank > 0 && !refusedAt.has(descriptor)) refusedAt.set(descriptor, rank);
+    }
     // A twin refusal keeps looking for the recorded test id, also for an end found without a usable box.
     if (result.failure === 'target-ambiguous' && !refused.has(descriptor) && waitingForBox.has(descriptor)) {
       return { relocated: result, wait: descriptor.position !== undefined && result.crossContainer !== true };
