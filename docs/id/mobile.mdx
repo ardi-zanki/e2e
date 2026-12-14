@@ -565,13 +565,14 @@ mobile({ platform: 'ios', device: 'QA iPhone' })
 mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
 ```
 
-Anda dapat menentukan nama atau ID perangkat. Engine menganggap string
-`device` sebagai ID jika nilainya berupa UDID simulator atau serial
-`emulator-<port>`; selain itu, nilai tersebut dicocokkan sebagai nama. Perangkat
-pertama dengan nama yang cocok akan dipilih, jadi beri nama unik pada setiap ponsel.
-Tanpa `device`, iPhone atau iPad yang sudah dipasangkan dan dapat dijangkau
-melalui USB atau jaringan, serta ponsel Android yang terhubung, dianggap aktif
-dan bergabung ke pool bersama simulator yang menyala.
+Gunakan ID yang ditampilkan oleh perintah tadi: pada iOS, UDID perangkat keras
+(bukan kolom `Identifier` dari `xcrun devicectl list devices`, karena itu ID
+yang berbeda); pada Android, serial yang ditampilkan oleh `adb devices`.
+Gunakan ID untuk membedakan dua perangkat dengan model yang sama. Jika memilih
+berdasarkan nama, perangkat pertama yang cocok akan dipakai. Tanpa `device`,
+iPhone atau iPad yang sudah dipasangkan dan dapat dijangkau lewat USB atau
+jaringan, serta ponsel Android yang terhubung, dianggap aktif dan bergabung ke
+pool bersama simulator yang menyala.
 
 Siapkan ponsel satu kali:
 
