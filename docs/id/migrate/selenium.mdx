@@ -86,6 +86,7 @@ test('signs in', async ({ screen, context }) => {
 | `By.name`, `By.cssSelector`, `By.xpath` | `screen.locator('[name="x"]')`, `screen.locator('css or xpath')` |
 | `By.linkText`, `By.partialLinkText` | `screen.getByRole('link', { name })`, `name: /part/` |
 | `findElements(...).size()`, `.get(n)` | `await locator.count()`, `locator.nth(n)` |
+| `element.findElement(By.cssSelector)`, WebdriverIO `$('a').$('b')` | `screen.locator('b', { within: a })`, dengan `a` sebagai locator, tersedia mulai `e2e` 0.27.0 dan `@e2e-dev/web` 0.18.0. Rilis sebelumnya menerima satu selector pada fixture `browser`: `browser.locator('a >> b')` |
 | `.click()`, `.clear()`, `Actions.moveToElement`, `Actions.dragAndDrop` | `.tap()`, `.clear()`, `.hover()`, `.dragTo(target)` |
 | `.sendKeys('text')` | `.fill('text')` mengganti isinya, `.pressSequentially('text')` menambahkan |
 | `.sendKeys(Keys.ENTER)`, `Actions.keyDown(CONTROL).sendKeys('a')` | `.press('Enter')`, `.press('ControlOrMeta+a')` |
@@ -95,6 +96,7 @@ test('signs in', async ({ screen, context }) => {
 | `wait.until(visibilityOf(...))`, `textToBe(...)`, `urlContains(...)` | `expect(locator).toBeVisible()`, `.toHaveText(...)`, `expect(screen).toHaveURL(/.../)` |
 | `switchTo().frame()`, `switchTo().alert().accept()` | `screen.frameLocator('#frame')`, `context.onDialog('accept')` sebelum tindakan |
 | `switchTo().window(handle)`, `getWindowHandles()`, `switchTo().newWindow()` | Tidak ada perpindahan: setiap tab adalah screen yang Anda kendalikan langsung. `context.screens()`, `context.newScreen()`, dan `context.waitForScreen(() => trigger)` untuk tab yang dibuka aplikasi, lihat [Tab](/reference/web#tabs) |
+| Dua driver dalam satu tes, WebdriverIO `multiremote` | `await context.create({ name: 'reviewer', session: 'reviewer' })` dengan `sessions: ['reviewer']` pada tes, lihat [Dua pengguna dalam satu tes](/authentication#two-users-in-one-test) |
 | `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata), yaitu `chromium`, `firefox`, atau `webkit` dan tidak pernah merek, serta `context.metadata.version` |
 | `getCapabilities().getPlatformName()` | `process.platform` untuk browser di mesin runner; untuk browser cloud, `screen.evaluate(() => navigator.platform)` |
 | `executeScript(script, args)` | `screen.evaluate(fn, arg)`, hanya JSON masuk dan keluar |
@@ -111,7 +113,6 @@ Tidak direncanakan berarti e2e sengaja tidak menyertakannya.
 | Selenium | Gunakan hari ini |
 | --- | --- |
 | `executeScript(script, element)`, `getDomProperty`, `getCssValue` | Tindakan locator seperti `.tap()` atau `.scrollIntoView()`, atau `screen.evaluate` dengan selector CSS |
-| `element.findElement(By.cssSelector)`, WebdriverIO `$('a').$('b')` | `screen.locator('b', { within: a })`, dengan `a` sebagai locator, tersedia mulai `e2e` 0.27.0 dan `@e2e-dev/web` 0.18.0. Rilis sebelumnya menerima satu selector pada fixture `browser`: `browser.locator('a >> b')` |
 | `ChromeOptions.addArguments`, `setBinary`, `Proxy`, `acceptInsecureCerts` | Jalankan Chrome atau Edge dengan flag-nya, lalu sambungkan dengan `web({ connect })` |
 | `@BeforeSuite`, `@AfterSuite`, fixture pytest berskop sesi, WebdriverIO `onPrepare` | Sekali per eksekusi: skrip yang dijalankan `app.command`, atau wrapper di sekitar `e2e run`. Sekali per file: `beforeAll` dan `afterAll`. Proses masuk: `test.setup` tingkat atas yang menyimpan sesi |
 | BrowserStack atau Sauce Labs untuk web | [Provider browser](/reference/web#write-a-provider) buatan Anda sendiri, jika vendornya punya endpoint CDP |
@@ -123,7 +124,6 @@ Tidak direncanakan berarti e2e sengaja tidak menyertakannya.
 | Selenium | Gunakan hari ini |
 | --- | --- |
 | `new RemoteWebDriver(gridUrl)`, Firefox atau Safari di node jarak jauh | `web({ connect })` ke endpoint CDP. Jalankan target `firefox` dan `webkit` secara lokal |
-| Dua driver dalam satu tes, WebdriverIO `multiremote` | `await context.create({ name: 'reviewer', session: 'reviewer' })` dengan `sessions: ['reviewer']` pada tes, lihat [Dua pengguna dalam satu tes](/authentication#two-users-in-one-test) |
 | `getPageSource()`, `getLocalStorage()`, `getSessionStorage()` | `screen.evaluate`, seperti `() => localStorage.getItem('k')` |
 | Binding Java, Python, C#, atau Ruby | Tes berupa TypeScript atau JavaScript |
 

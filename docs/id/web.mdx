@@ -22,7 +22,8 @@ app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
 ```
 
 URL tanpa scheme menggunakan HTTPS, atau HTTP jika host-nya loopback. HTTP biasa
-hanya berfungsi pada host loopback.
+hanya berfungsi pada host loopback. URL `file:` membuka
+[satu file dari disk](/reference/config#a-file-as-the-app), tanpa server.
 
 ### Biarkan runner menjalankannya
 
@@ -181,8 +182,9 @@ export default {
 } satisfies E2EConfig;
 ```
 
-Setiap tes berjalan pada semua target dan menghasilkan hasil terpisah untuk
-setiap nama target. Setiap retry dimulai dengan ukuran target tersebut.
+Setiap tes berjalan pada setiap target, dengan hasil terpisah untuk setiap nama
+target, kecuali opsi [`targets`](#scoping-a-test-to-one-size)-nya menyebut
+beberapa saja. Setiap retry dimulai pada ukuran target.
 
 - Jalankan satu ukuran dengan `npx e2e run --target phone`. Tampilkan pasangan
   tes dan target dengan `npx e2e list`.
@@ -332,14 +334,18 @@ dan `evaluate()`, serta `title()`, `url()`, dan `close()`. Popup berjalan di
 latar belakang; tab tidak berpindah. `context.screens()` mencantumkan tab
 terbuka, dan `context.newScreen(url)` membukanya, kosong bila tanpa URL.
 
-Agent dan `browser` bekerja pada tab aktif, yaitu tab pertama. Panggil
-`checkout.activate()` sebelum `agent.act` yang harus bekerja di popup. Lihat
+Hanya agent dan fixture `browser` yang sudah deprecated yang bertindak pada tab
+aktif. Di sini tab aktif masih tab pertama. Panggil `checkout.activate()`
+sebelum `agent.act` yang harus bekerja di popup. Lihat
 [referensi `context`](/reference/context).
 
 ## Berikutnya
 
 <CardGroup cols={2}>
   <Card title="Referensi engine web" icon="masks-theater" href="/reference/web">
-    Semua opsi `web()` dan setiap method `browser`.
+    Semua opsi `web()` dan setiap method `browser`: route, cookie, dialog, dan unduhan.
+  </Card>
+  <Card title="Browser terhosting" icon="globe" href="/reference/web#hosted-browsers">
+    Sewa browser dari sebuah layanan alih-alih menjalankannya secara lokal.
   </Card>
 </CardGroup>
