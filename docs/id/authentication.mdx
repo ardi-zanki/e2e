@@ -322,7 +322,7 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
 
 - Tanpa `session`, context baru dimulai dalam keadaan keluar pada target browser dan Electron.
 - Laporan mencantumkan langkah dan video atas nama context tersebut, lalu menutupnya bersama tes.
-- Fitur ini tersedia pada target web, bidi, Electron, dan mobile. Electron dan mobile tidak menyimpan sesi, jadi `session` tidak berlaku di sana: proses kedua Electron dimulai dengan data kosong, sedangkan mobile memakai perangkat kosong lain dari pool target dengan data aplikasi yang sudah ada. Target desktop tidak mendukungnya.
+- Fitur ini tersedia pada target web, Electron, dan mobile. Electron dan mobile tidak menyimpan sesi, jadi `session` tidak berlaku di sana: proses kedua Electron dimulai dengan data kosong, sedangkan mobile memakai perangkat kosong lain dari pool target dengan data aplikasi yang sudah ada. Target desktop tidak mendukungnya.
 
 Lihat [`context.create`](/reference/context#create) untuk aturan nama dan error.
 
