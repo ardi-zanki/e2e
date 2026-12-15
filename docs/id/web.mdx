@@ -54,10 +54,6 @@ export default {
  ✓ target "web" command at http://localhost:3000/ ready 1.20s
 ```
 
-Perintah dijalankan tanpa shell: `executable` dicari melalui `PATH` dan `args`
-diteruskan apa adanya. Proses anak hanya menerima `PATH`, `HOME`, variabel
-folder sementara, `inheritEnv`, dan `env`.
-
 | Opsi | Kegunaan |
 | --- | --- |
 | `reuseExisting: true` | Gunakan ulang server pada port tetap, misalnya server yang dijalankan oleh [sesi MCP](/reference/mcp#running-tests-beside-a-session). Di CI, e2e mengabaikan opsi ini dan gagal jika URL kesiapan sudah merespons. Untuk beberapa checkout, [biarkan runner memilih port](#let-the-runner-pick-the-port). |
@@ -74,13 +70,6 @@ kutipan log.
 <Note>
 Untuk menjalankan database, mock API, atau dependensi lain sebelum aplikasi,
 tambahkan sebagai [service](/services).
-</Note>
-
-<Note>
-Runner hanya menjalankan `app.command`. Jalankan database, mock, dan layanan
-lain sebelum eksekusi, atau jadikan `app.command` sebagai skrip yang menjalankan
-semuanya sekaligus menyajikan aplikasi. API untuk layanan akan tersedia di
-rilis mendatang.
 </Note>
 
 ### Biarkan runner memilih port
@@ -162,11 +151,9 @@ export default {
 } satisfies E2EConfig;
 ```
 
-Engine mengambil nilai secret saat setiap attempt dimulai, dan runner tidak
-menyertakannya dalam laporan, log, atau konten yang dibaca agent. Nama yang
-belum dideklarasikan membuat pemuatan konfigurasi gagal dengan `INVALID_CONFIG`.
-Password berupa string biasa juga berfungsi, tetapi e2e hanya menyamarkan
-password yang diambil melalui `secrets.get`.
+Password berupa string biasa juga berfungsi, dan disamarkan dengan cara yang
+sama. Sebelum `e2e` 0.27.0 dan `@e2e-dev/web` 0.18.0, `basicAuth` adalah opsi
+`web()`.
 
 ## Viewport
 
@@ -257,23 +244,15 @@ tanpa merender tampilan desktop terlebih dahulu.
 ### Hal yang dilihat agent
 
 Agent menerima ukuran viewport saat ini pada setiap observasi, jadi ubah ukuran
-sebelum `agent.act`. Screenshot mencakup viewport. Elemen di luar layar tetap
-dapat muncul di tree; ketukan akan menggulirnya ke tampilan, dan agent dapat
-menggulir untuk memuat konten lazy.
+sebelum memanggil `agent.act`. Screenshot menangkap viewport yang terlihat,
+sedangkan elemen di luar layar tetap dapat muncul di accessibility tree (ketukan
+otomatis menggulirnya ke tampilan, dan agent dapat menggulir untuk memicu lazy
+loading).
 
-Kalimat yang berisi tautan, penekanan, atau kode diteruskan ke agent secara utuh,
-dan tautannya juga dicantumkan sebagai kontrol. Agent membaca 512 karakter
-pertama dari setiap blok teks. Untuk blok yang lebih panjang, e2e juga
-mencantumkan tautan dan teks yang ditebalkan secara terpisah.
-
-Agent juga dapat melihat checkbox atau radio yang ukurannya diubah menjadi nol
-oleh library komponen di bawah labelnya sendiri, seperti yang dilakukan
-Element Plus, beserta status centangnya. Mengetuk kontrol itu berarti mengeklik
-labelnya. Jika label memuat tautan atau kontrol lain, agent melihat teks label
-dan kontrol tersebut, tetapi tidak melihat checkbox karena klik pada label
-mungkin mengenai tautannya. Locator tetap menganggap kontrol tersebut hidden,
-seperti di Playwright. Karena itu, periksa dengan `toBeChecked()`, bukan
-`toBeVisible()`.
+Checkbox dan radio bergaya yang input native-nya disembunyikan secara visual
+di bawah label tetap terlihat oleh agent (dan mengetuknya mengeklik label),
+kecuali label itu juga membungkus tautan atau kontrol lain. Untuk locator,
+periksa dengan `toBeChecked()`, bukan `toBeVisible()`.
 
 ### Batasi tes ke satu ukuran
 
@@ -287,9 +266,6 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
-
-Untuk memisahkan grup tes khusus ukuran tertentu, buat konfigurasi tersendiri
-lalu jalankan dengan `--config`.
 
 ### Batasan
 

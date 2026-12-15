@@ -131,9 +131,10 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 
 ## Capability
 
-Metode opsional yang Anda implementasikan menentukan capability engine.
-Pemanggilan ke capability yang tidak ada gagal dengan
-`UNSUPPORTED_CAPABILITY`. Mulailah dengan ini:
+Anggota opsional yang diimplementasikan sebuah handle menentukan apa yang dapat
+dilakukan target. Pemanggilan ke anggota yang tidak ada gagal dengan
+`UNSUPPORTED_CAPABILITY`. Dua handle dari satu engine boleh berbeda, misalnya
+perangkat kedua tanpa kamera. Mulailah dengan ini:
 
 | Anggota | Membuka |
 | --- | --- |
@@ -162,7 +163,20 @@ dideklarasikan, lempar `UNSUPPORTED_CAPABILITY`.
 menyelesaikan path relatif terhadap `app.base` (atau link base miliknya) dan
 menegakkan aturan skema URL platform.
 
+Mulai `e2e` 0.27.0, implementasikan `openApp(options, call)` dan
+`closeApp(call)` pada handle untuk `app.open()` dan `app.close()`. Biarkan app
+tertutup sampai tes membukanya atau bernavigasi. Bawa app yang sedang berjalan
+ke depan kecuali `options.restart` bernilai true, lalu luncurkan ulang.
+Pertahankan storage saat menutup dan memulai ulang. Periksa app pada setiap
+pembacaan dan aksi screen. Jika app tertutup, lempar `EngineError` yang tidak
+dapat dicoba ulang dengan kode `INVALID_STATE`. Core melaporkan `APP_NOT_OPEN`.
+
 ## Siklus hidup
+
+Engine memiliki tiga tahap: `prepare` sekali per run, `start` sekali per worker,
+dan `open` sekali per handle terisolasi. `start` dan `open` mengembalikan
+sesuatu dengan `dispose`. `prepare` bersifat opsional, dan hasilnya dapat
+memuat `workers` dan `dispose`, masing-masing opsional.
 
 | Hook | Kapan | Gunakan untuk |
 | --- | --- | --- |

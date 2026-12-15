@@ -62,6 +62,12 @@ membuat validasi konfigurasi gagal. Selalu bungkus tool dengan `defineTool`,
 dan jangan gabungkan `tools` dengan `executor` kustom.
 </Note>
 
+Jauhkan nilai secret dari definisi tool. Agent membaca `<secret:name>` sebagai
+pengganti nilai pada deskripsi tool dan pada teks `description`, `title`, dan
+`$comment` di skema inputnya. Bagian definisi lainnya, seperti nama, nama
+field, nilai yang diizinkan, dan contoh, dikirim apa adanya. Lihat
+[Di mana penyamaran berhenti](/reference/security#where-redaction-stops).
+
 ## Berikan tool untuk satu panggilan
 
 Untuk menawarkan tool hanya pada satu langkah, berikan tool tersebut di

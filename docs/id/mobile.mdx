@@ -923,17 +923,13 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 
 ## Pemecahan masalah
 
-Kegagalan perangkat menampilkan pesan dari agent-device. Pada penggunaan
-agent, error engine tanpa kode yang lebih spesifik dilaporkan sebagai
-`APP_UNREACHABLE`. Baca pesannya sebelum melihat kodenya: sering kali yang
-bermasalah bukan aplikasinya.
+Kegagalan perangkat menampilkan pesan error dasar dari agent-device; baca pesan
+itu sendiri, bukan hanya kode error pembungkusnya.
 
-**Runner otomasi iOS sibuk, macet, atau tidak dapat menampilkan
-snapshot.** Layar yang berat atau terus beranimasi dapat membebani runner.
-Eksekusi yang dihentikan dengan Ctrl-C juga dapat membuatnya sibuk. Pesan error
-menyebutkan runner dan langkah pertama yang perlu dicoba, biasanya menjalankan
-ulang tes. Jika masalah muncul lagi pada eksekusi berikutnya, hentikan daemon dan
-boot ulang simulator dengan perintah di bawah.
+**Runner otomasi iOS sibuk atau macet.** Animasi yang berat atau eksekusi yang
+dihentikan dengan Ctrl-C dapat membuat runner macet. Coba jalankan ulang sekali;
+jika masalah berlanjut, hentikan daemon dan boot ulang simulator dengan perintah
+di bawah.
 
 **`app.open()` gagal dengan `TEST_SETUP_FAILED` karena aplikasi tidak ada.**
 Periksa bundle id. Jika provider perangkat Anda tidak menginstal build, gunakan
@@ -957,27 +953,10 @@ tidak menemukan apa pun. Karena itu, `not.toBeVisible()` dapat berhasil saat
 layar tidak terbaca, termasuk pada aplikasi yang crash sebelum merender.
 Utamakan pemeriksaan positif `expect(...).toBeVisible()` setelah peluncuran.
 
-**Timeout pada perangkat.** Boot simulator, koneksi runner, atau peluncuran
-aplikasi yang kehabisan waktu di perangkat menghasilkan `ENGINE_FAILURE`
-dengan pesan dan petunjuk dari agent-device, bukan `LAUNCH_TIMEOUT`,
-`ACTION_FAILED`, atau `STEP_TIMEOUT`.
-
-**Tindakan melewati batas waktunya.** Tap, fill, key, swipe, atau `back`
-menggunakan `timeout` masing-masing (default-nya `actionTimeout`). Jika
-perangkat tidak merespons tepat waktu, langkah gagal dengan `ACTION_FAILED`
-dan tidak dicoba ulang karena input mungkin sudah diterima. Tap, double tap,
-fokus, centang, atau hapus centang yang masih menunggu akan dibatalkan saat
-langkah berhenti menunggunya atau eksekusi terinterupsi. Input yang sudah dikirim ke
-perangkat mungkin tetap selesai diproses. `longPress` yang durasinya sama atau
-lebih lama daripada sisa waktu akan ditolak sebelum dikirim; naikkan nilai
-`timeout`-nya. Snapshot dan screenshot menggunakan batas waktu pemanggilan yang
-mengambilnya. Jadi, jika perangkat berhenti merespons, langkah gagal dengan
-`ACTION_FAILED` alih-alih menunggu sampai timeout tes. `locator.waitFor`,
-`expect`, dan `toHaveScreenshot` memberi waktu tambahan untuk snapshot terakhir,
-sampai durasi terlama yang pernah dicoba dan tetap dalam batas waktu tes. Dengan
-demikian, layar yang muncul selama waktu tambahan masih dapat membuat tes
-berhasil. Elemen yang tidak pernah muncul gagal dengan `LOCATOR_NOT_FOUND`,
-atau `ASSERTION_FAILED` untuk `expect`.
+**Timeout pada perangkat.** Jika boot simulator, peluncuran, atau sebuah aksi
+melewati batas waktu, e2e menggagalkan langkah alih-alih mengulang aksi yang
+mungkin sudah sampai ke perangkat. Untuk gestur panjang seperti `longPress`,
+naikkan `actionTimeout` atau berikan `timeout` per pemanggilan.
 
 <CodeGroup>
 ```bash npm
