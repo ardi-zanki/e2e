@@ -277,9 +277,9 @@ cache hanya memakai nama untuk menentukan apakah pemanggilan tool hanya-baca
 dari executor dapat diputar ulang. Jika tool hanya-baca yang dibungkus dengan
 `createProjectTools` memiliki nama sama dengan tool dari pemanggilan
 `agent.act` atau konfigurasi agent, cache merekamnya sebagai pemanggilan tool
-tersebut dan replay menjalankan tool langkah dengan nama tersebut. Tool lain yang dibawa
-executor sendiri mengakhiri rekaman sebagai celah pada pemanggilan pertamanya,
-apa pun nilai `mutates`-nya: tool dengan nama lain, tool dari
+tersebut dan replay menjalankan tool langkah dengan nama tersebut. Tool lain
+yang dibawa executor sendiri mengakhiri rekaman sebagai celah pada pemanggilan
+pertamanya, apa pun nilai `mutates`-nya: tool dengan nama lain, tool dari
 `extend({ tools })`, pemanggilan `ctx.budgets.runTool` biasa, atau tool lain
 yang ditambahkan ke `createToolLoopExecutor`. Agent dengan executor kustom tidak
 memiliki `tools` terkonfigurasi, jadi hanya tool `agent.act` yang dapat cocok.
@@ -287,17 +287,6 @@ Rilis sebelumnya hanya meninggalkan celah untuk pemanggilan `mutates: true` dan
 memutar ulang langkah dengan tool loop kustom secara utuh. Entri diberi kunci
 berdasarkan agent terkonfigurasi dan konteksnya, bukan executor, sehingga
 mengganti executor agent tetap mempertahankan entrinya.
-
-Tool lain yang dibawa executor sendiri mengakhiri rekaman sebagai celah pada
-pemanggilan pertama, apa pun nilai `mutates`-nya. Contohnya tool dengan nama
-lain, tool dari `extend({ tools })`, pemanggilan biasa
-`ctx.budgets.runTool`, atau tool lain yang ditambahkan ke
-`createToolLoopExecutor`. Agent dengan executor kustom tidak memiliki `tools`
-terkonfigurasi, jadi hanya tool dari `agent.act` yang dapat cocok. Versi
-sebelumnya hanya membuat celah untuk pemanggilan `mutates: true` dan memutar
-ulang seluruh langkah yang memakai tool loop kustom. Entri cache dikunci oleh
-agent yang dikonfigurasi dan konteksnya, bukan executor; mengganti executor
-agent tidak menghapus entrinya.
 
 ## Mengendalikan halaman sendiri
 
