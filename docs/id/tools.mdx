@@ -65,7 +65,7 @@ dan jangan gabungkan `tools` dengan `executor` kustom.
 ## Berikan tool untuk satu panggilan
 
 Untuk menawarkan tool hanya pada satu langkah, berikan tool tersebut di
-`tools` pada pemanggilan `agent.act`:
+`tools` pada pemanggilan `agent.act`. Tersedia mulai `e2e` 0.27.0:
 
 ```ts
 await agent.act('seed the cart with SKU {sku}, then check out', {

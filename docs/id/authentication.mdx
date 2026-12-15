@@ -34,15 +34,15 @@ memilih tes tersebut:
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, screen, session, context }) => {
+test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ screen, session, context }) => {
   const admin = credentials.user('admin');
 
-  await app.open('/login');
+  await screen.navigate('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
 
-  await expect(context).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toContainText('admin');
 
   await session.save('admin');
@@ -56,10 +56,10 @@ test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, scree
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen, context }) => {
-  await app.open('/dashboard');
+test('the dashboard opens directly', { session: 'admin' }, async ({ screen, context }) => {
+  await screen.navigate('/dashboard');
 
-  await expect(context).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toHaveText(
     'Welcome back, admin!',
   );
@@ -89,7 +89,7 @@ tes lain tetap berjalan.
 
 Di browser, sesi menyimpan cookie, localStorage, dan IndexedDB (bukan state
 server atau database). Pemulihan sesi tidak membuka halaman, jadi tetap
-panggil `app.open()` di awal setiap tes. Sesi hanya berlaku untuk satu
+panggil `screen.navigate()` di awal setiap tes. Sesi hanya berlaku untuk satu
 eksekusi, dienkripsi di disk menggunakan kunci yang hanya disimpan di memori,
 dan dihapus saat pembersihan. Lihat [Sesi](/reference/security#sessions).
 
@@ -210,9 +210,9 @@ disamarkan seperti field kata sandi, screenshot (termasuk screenshot untuk
 model) akan menampilkan nilai selama masih terlihat di input.
 `credentials.admin` dan `secrets.admin` berada di namespace terpisah.
 
-Anda juga dapat memberikan `secrets.get()` ke opsi engine yang mendukungnya,
-seperti [`basicAuth`](/web#protected-previews). Lihat
-[Secret di opsi engine](/reference/security#secrets-in-app-basicauth).
+Anda juga dapat memberikan `secrets.get()` ke
+[`basicAuth`](/web#protected-previews) milik app. Lihat
+[Secret di `app.basicAuth`](/reference/security#secrets-in-app-basicauth).
 
 ## Ganti nilai untuk satu eksekusi
 
@@ -257,16 +257,16 @@ import { expect, credentials } from 'e2e';
 
 const PERSONAS = ['buyer', 'admin'] as const;
 
-test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ app, screen, session, context }) => {
+test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ screen, session, context }) => {
   for (const name of PERSONAS) {
     const user = credentials.user(name);
-    await app.open('/login');
+    await screen.navigate('/login');
     await screen.getByLabel('Username').fill(user.username);
     await screen.getByLabel('Password').fill(user.password);
     await screen.getByRole('button', 'Sign in').tap();
-    await expect(context).toHaveURL('/dashboard');
+    await expect(screen).toHaveURL('/dashboard');
     await session.save(name);
-    await app.open('/logout');
+    await screen.navigate('/logout');
   }
 });
 ```
@@ -279,8 +279,8 @@ import { describe, test } from '@e2e-dev/web';
 
 for (const persona of ['buyer', 'admin'] as const) {
   describe(`checkout as ${persona}`, { agent: persona, session: persona, tags: [persona] }, () => {
-    test('pays for one item', async ({ app, agent }) => {
-      await app.open('/cart');
+    test('pays for one item', async ({ agent, screen }) => {
+      await screen.navigate('/cart');
       await agent.act('pay for the item in the cart');
       await agent.assert('the order confirmation is shown');
     });
@@ -300,7 +300,7 @@ disimpan. Jika persona tidak memerlukan sesi terpisah,
 Tersedia mulai `e2e` 0.27.0 dengan `@e2e-dev/web` 0.18.0.
 
 `context.create()` menambahkan pengguna kedua ke tes: browser context lain
-dalam browser yang sama, dengan cookie, `app`, `screen`, dan `agent` sendiri.
+dalam browser yang sama, dengan cookie, `screen`, dan `agent` sendiri.
 Sebut nama sesi tersimpan yang menjadi titik awalnya, lalu cantumkan sesi itu
 di opsi `sessions` tes agar tes setup-nya dijalankan lebih dulu.
 
@@ -308,10 +308,10 @@ di opsi `sessions` tes agar tes setup-nya dijalankan lebih dulu.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ app, screen, context }) => {
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, context }) => {
   const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
-  await app.open('/documents/42');
-  await reviewer.app.open('/documents/42');
+  await screen.navigate('/documents/42');
+  await reviewer.screen.navigate('/documents/42');
 
   await screen.getByLabel('Comment').fill('Ready for review');
   await screen.getByRole('button', 'Post').tap();

@@ -21,13 +21,13 @@ import { expect, unique } from 'e2e';
 
 export const test = base.extend<{ project: string; task: string }>({
   /** A fresh project, created and deleted through the app. */
-  project: async ({ app, agent, screen }, use) => {
+  project: async ({ agent, screen }, use) => {
     const name = `Launch plan ${Date.now()}`;
-    await app.open('/projects');
+    await screen.navigate('/projects');
     await agent.act('create a project named {name}', { params: { name: unique(name) } });
     await expect(screen.getByRole('heading', name)).toBeVisible();
     await use(name);
-    await app.open('/projects');
+    await screen.navigate('/projects');
     await agent.act('delete the project {name}', { params: { name: unique(name) } });
     await expect(screen.getByRole('link', name)).toBeHidden();
   },
@@ -81,7 +81,7 @@ satu `test` dapat memuat semua fixture di rangkaian tes.
 
 Sebutkan fixture dengan destructuring pada parameter pertama. e2e membaca
 namanya dari sana, sehingga `async (fixtures) => {}` dan properti rest
-(`{ app, ...rest }`) gagal saat file dikumpulkan.
+(`{ screen, ...rest }`) gagal saat file dikumpulkan.
 
 ## Jalankan fixture untuk setiap tes
 
@@ -101,23 +101,22 @@ Dengan `{ scope: 'worker', auto: true }`, fixture berjalan sekali per worker.
 
 ## Perluas fixture bawaan
 
-Beri fixture nama yang sama dengan fixture bawaan, seperti `app` atau
-`device`, untuk menjalankan kode di sekitarnya. Di dalam fungsi, nama itu
+Beri fixture nama yang sama dengan fixture bawaan, seperti `screen` atau
+`agent`, untuk menjalankan kode di sekitarnya. Di dalam fungsi, nama itu
 merujuk ke fixture bawaan. Tes dan hook yang menyebutnya mendapatkan nilai
 yang Anda berikan ke `use`:
 
 ```ts title="tests/fixtures.ts"
 export const test = base.extend({
-  app: async ({ app }, use) => {
-    await app.open('/dashboard');
-    await use(app);
+  screen: async ({ screen }, use) => {
+    await screen.navigate('/dashboard');
+    await use(screen);
   },
 });
 ```
 
 Override ini adalah fixture tes, sehingga berjalan untuk setiap tes yang
-memakai `app`. Untuk fixture yang berjalan sekali per worker, definisikan
-fixture worker terpisah yang tidak bergantung pada `app`. Lihat
+memakai `screen`. Lihat
 [Memperluas fixture](/reference/test#extending-a-fixture).
 
 ## Jalankan satu tes di web dan mobile
@@ -147,7 +146,7 @@ sehingga tipe target tidak diinferensikan. Jika Anda meneruskan tipe itu ke
 `test.extend<{}, {}, typeof config>()`, Anda mendapat error tipe.
 
 Teruskan `typeof config` sebagai argumen tipe ketiga `test.extend`. Periksa
-`context.platform === 'ios'` untuk mempersempit `context` ke target iOS dan
+`platform === 'ios'` untuk mempersempit `context` ke target iOS dan
 mendapatkan metode perangkatnya:
 
 ```ts title="tests/fixtures.ts"
@@ -155,13 +154,13 @@ import { test as base } from 'e2e';
 import type config from '../e2e.config.ts';
 
 export const test = base.extend<{ signedOut: void }, {}, typeof config>({
-  /** Signs the app out. On iOS, the keychain is cleared first, since `app.clearState()` doesn't clear it. */
-  signedOut: async ({ app, context }, use) => {
-    if (context.platform === 'ios') {
+  /** Signs the app out. On iOS, the keychain is cleared first, since `context.storage.clear()` doesn't clear it. */
+  signedOut: async ({ platform, context }, use) => {
+    if (platform === 'ios') {
       await context.clearKeychain();
     }
 
-    await app.clearState();
+    await context.storage.clear();
     await use();
   },
 });
@@ -170,16 +169,13 @@ export const test = base.extend<{ signedOut: void }, {}, typeof config>({
 Dengan `platforms` pada sebuah tes, fixture-nya diberi tipe sesuai target yang
 menjalankannya:
 
-```ts title="tests/menu.e2e.ts"
+```ts title="tests/sign-out.e2e.ts"
 import { test } from './fixtures.ts';
 
-test('closes the menu with Escape', { platforms: ['web'] }, async ({ context }) => {
-  await context.keyboard.press('Escape');
+test('signs out', { platforms: ['web'] }, async ({ context }) => {
+  await context.clearCookies();
 });
 ```
-
-Jika Anda [memperluas `device`](#extend-a-built-in-fixture), override Anda
-juga dipanggil di web, dengan `device` bernilai `undefined`.
 
 ## Bagikan fixture ke seluruh worker
 

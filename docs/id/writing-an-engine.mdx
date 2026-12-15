@@ -10,10 +10,8 @@ melalui kontrak `e2e/engine`. Tulis engine untuk menguji aplikasi desktop, TV,
 atau platform lain. `@e2e-dev/web` dan `@e2e-dev/mobile` memakai API publik
 `defineEngine` yang sama dan merupakan contoh lengkap.
 
-Halaman ini membangun satu engine dalam TypeScript, yang dijalankan di proses
-runner. Untuk menjalankannya di proses atau bahasa lain, lihat
-[Server engine](/reference/engine).
-[Engine](/engines) membandingkan kedua jalur tersebut.
+Halaman ini membangun satu engine dalam TypeScript, yang dipanggil runner di
+proses miliknya sendiri.
 
 Engine hanya mengendalikan antarmuka pengguna. Untuk kotak masuk, database,
 atau API tes, tulis fixture dengan
@@ -33,8 +31,13 @@ mengulang query atau menolak beberapa kecocokan.
 
 ## Bentuk sebuah engine
 
-Kembalikan handle dari `defineEngine`. Fungsi ini memvalidasi manifest dan
-menghitung capability engine saat konfigurasi dimuat.
+Kembalikan engine dari `defineEngine`. Fungsi ini mempertahankan tipe hasil
+inferensi engine dan memeriksa saat kompilasi bahwa data worker dari
+`prepare()` tahan terhadap JSON. Engine itu sendiri hanya memuat fakta statis
+dan siklus hidup; setiap operasi adalah anggota handle yang dikembalikan
+`worker.open()`, dan apa yang dideklarasikan handle itu menentukan apa yang
+dapat dilakukan target selama handle terbuka. Kontrak v2 tersedia mulai `e2e`
+0.27.0.
 
 <Note>
 Impor tipe dan helper hanya dari `@e2e-dev/core/engine`; tidak ada subpath
@@ -44,7 +47,7 @@ sama. `e2e/engine` mengekspor ulang modul yang sama, sehingga engine yang
 mengimpornya dan memakai `e2e` sebagai peer tetap berjalan di bawah runner.
 </Note>
 
-Kerangka ini mengasumsikan adaptor `createClient` untuk platform Anda. Node-nya
+Kerangka ini mengasumsikan adaptor `connectDevice` untuk platform Anda. Node-nya
 harus mengikuti [aturan pohon semantik](#nodes-and-refs).
 
 ```ts title="src/index.ts" expandable
@@ -66,7 +69,7 @@ export function hyperdrive(options: { device: string }) {
       return {
         // One isolated app instance per test, and one more per context.create().
         async open({ signal, onEvent }) {
-          const session = await device.launch(bundleId, { signal });
+          const session = await device.createSession({ signal });
           session.onLog((text) => onEvent?.({ type: 'console', level: 'info', text }));
           return {
             async observe() {
@@ -91,7 +94,8 @@ export function hyperdrive(options: { device: string }) {
               }
             },
             async back() { await session.back(); },
-            async restart() { await session.relaunch(); },
+            async openApp(options, call) { await session.open(bundleId, options, { signal: call.signal }); },
+            async closeApp(call) { await session.quit({ signal: call.signal }); },
             async dispose() { await session.close(); },
           };
         },
@@ -136,11 +140,11 @@ Pemanggilan ke capability yang tidak ada gagal dengan
 | `observe(options, call)` | Observasi agent dan cache replay |
 | `perform(ref, action, call)` + `actions` | Aksi node dari jenis yang dideklarasikan, termasuk pengguliran viewport lewat `swipe` |
 | `locate(expression, call)` | `screen`, `Locator`, dan `expect(locator)` |
-| `navigate`, `back`, `resize`, `restart`, `reset` | `app.open()`, `app.back()`, `app.restart()`, `app.clearState()`, serta verb agent `navigate`, `back`, dan `resize_viewport` |
+| `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | `screen.navigate()`, `screen.back()`, `app.open()`, `app.close()`, `context.storage.clear()`, serta verb agent `navigate`, `back`, dan `resize_viewport` |
 | `info(call)` | Fakta tentang perangkat atau browser pada halaman trace, seperti `{ device: 'iPhone 16' }` |
 
 `validate(app, options)` berada pada engine, bukan handle: pemeriksaan
-konfigurasi target saat dimuat. Lempar `INVALID_CONFIG` untuk field yang
+konfigurasi `app` milik target saat dimuat. Lempar `INVALID_CONFIG` untuk field yang
 dibutuhkan platform atau tidak dapat dikendalikan.
 
 Aksi pointer, `keyboard`, `screens`, `storage`, `artifacts`, dan `extend` juga
@@ -156,26 +160,35 @@ dideklarasikan, lempar `UNSUPPORTED_CAPABILITY`.
 
 `navigate` menerima `{ url }` sebagaimana ditulis tes atau agent. Engine
 menyelesaikan path relatif terhadap `app.base` (atau link base miliknya) dan
-menegakkan aturan skema URL platform. Setelah `restart` atau `reset`, runner
-membuka kembali alamat konfigurasi melalui `navigate`. Jika engine tidak
-memiliki `navigate`, luncurkan ulang aplikasi dalam hook tersebut.
+menegakkan aturan skema URL platform.
 
 ## Siklus hidup
 
 | Hook | Kapan | Gunakan untuk |
 | --- | --- | --- |
 | `prepare(options)` | Sekali per target, di proses runner, pada eksekusi yang memiliki tes untuk dijalankan | Memasang runtime, membangun pool perangkat, atau menyewa sumber daya cloud. Kembalikan satu `WorkerData` per worker, paling banyak `maxWorkers` |
-| `start(options)` | Sekali per proses worker, host `launch()`, dan sesi MCP | Menyalakan perangkat atau proses browser. Kembalikan `{ open, dispose }` |
+| `start(options)` | Sekali per proses worker, pemanggilan `launch()`, dan sesi MCP | Menyalakan perangkat atau proses browser. Kembalikan `{ open, dispose }` |
 | `worker.open(options)` | Sekali per attempt, dan sekali lagi untuk setiap `context.create()` | Membuat handle terisolasi dengan storage sendiri, context browser atau instance aplikasi, serta operasinya |
 | `handle.flush(call)` | Sebelum runner menangkap bukti kegagalan dan menetapkan verdict | Menunggu handler latar yang masih berjalan, seperti callback dialog |
 | `handle.dispose(options)` | Saat context berakhir | Menutup yang dibuat oleh `open`. Buat idempoten |
-| `worker.dispose(options)` | Saat worker atau host berakhir | Menutup yang diluncurkan `start`. Selama `reuseSignal` belum dibatalkan, pertahankan lease untuk worker pengganti |
+| `worker.dispose(options)` | Saat worker, atau context yang dikembalikan `launch()`, berakhir | Menutup yang diluncurkan `start`. Selama `reuseSignal` belum dibatalkan, pertahankan lease untuk worker pengganti |
 | `dispose(options)` pada hasil `prepare` | Setelah worker terakhir berakhir, pada semua jalur keluar | Melepas sumber daya yang diperoleh `prepare` |
 
-`start` setiap worker menerima entri `WorkerData` miliknya sendiri melalui
-`options.worker`, dan worker pengganti menerima entri yang sama. Entri tersebut
-dikirim ke proses worker, jadi datanya harus dapat diserialisasi. Gunakan
-`options.onEvent({ type: 'notice', message })` untuk melaporkan progres.
+`start` setiap worker hanya menerima entri `WorkerData` miliknya sebagai
+`worker`, dan worker pengganti menerima entri yang sama. Entri itu dikirim ke
+proses worker, jadi gunakan data JSON. `prepare` yang gagal di tengah jalan
+melepas apa yang sudah disewanya sebelum melempar error. Hook `beforeAll`
+tidak membuka handle.
+
+Engine melapor balik lewat satu callback, `onEvent(event)`, dan tidak pernah
+melempar error di luar pemanggilan:
+
+| Event | Diberikan ke | Membawa |
+| --- | --- | --- |
+| `{ type: 'notice', message }` | `doctor`, `prepare`, `start`, `open` | Satu baris progres untuk reporter. Jangan sertakan secret |
+| `console`, `pageError`, `network`, `system`, `navigation`, `download`, dan `snapshot` bila `open` menetapkan `traced` | `open` | Apa yang dilakukan aplikasi sendiri |
+| `{ type: 'error', error }` | `open` | Kegagalan yang tidak ditunggu langkah mana pun, seperti handler route yang melempar error atau dialog native yang tidak ditangani. Attempt gagal karena yang pertama |
+
 [Siklus hidup di `e2e/engine`](/reference/engine#lifecycle) memuat argumen dan
 anggaran setiap hook.
 
@@ -208,7 +221,8 @@ model dan laporan, serta menjadi jangkar entri cache replay.
 ## Keyboard
 
 Implementasikan `keyboard` untuk mengetik ke dalam kontrol setelah agent
-memfokuskannya. `keyboard.type` harus melewati jalur keyboard platform, agar
+memfokuskannya. `keyboard.type({ text, replace }, call)` harus melewati jalur keyboard
+platform, agar
 aplikasi menerima event tombol yang dihasilkan ketikan manusia: `keydown`,
 `keypress`, `input`, dan `keyup` untuk setiap karakter di browser, keyboard
 perangkat di perangkat. Mengatur nilai tanpa ketikan tidak memenuhi syarat.
@@ -218,7 +232,7 @@ perangkat di perangkat. Mengatur nilai tanpa ketikan tidak memenuhi syarat.
 - Hilangkan `dismiss` pada platform tanpa keyboard di layar.
 - `locator.pressSequentially` memakai hook yang sama setelah aksi `focus`.
 
-Untuk `press`, baca tombol seperti `Enter` atau `ControlOrMeta+a` dengan
+Untuk `press`, baca opsi `key`, seperti `Enter` atau `ControlOrMeta+a`, dengan
 `parseKey` yang diekspor. Runner menolak penulisan yang tidak valid dengan
 `INVALID_ARGUMENT`. Petakan tombol yang valid ke platform Anda, dan lempar
 `UNSUPPORTED_CAPABILITY` untuk tombol yang tidak dapat dikirimnya. Lihat
@@ -228,7 +242,7 @@ Untuk `press`, baca tombol seperti `Enter` atau `ControlOrMeta+a` dengan
 
 Untuk UI tanpa pohon semantik, kembalikan `root` tanpa anak, beserta
 `pixels`, dari `observe`. Implementasikan `performAt` dan deklarasikan
-jenisnya di `pointerActions`.
+jenisnya di `pointerActions: { kinds }`.
 
 Agent bertindak lewat tool seperti `tap_at`, dan runner meneruskan titik itu
 ke `performAt` ketika tidak ada node terdaftar di titik tersebut. Aksi
@@ -258,7 +272,9 @@ handle sebagai `Blob`: cookie, token, atau container aplikasi. Runner
 mengenkripsinya untuk setiap eksekusi, mengikatnya ke engine, versinya,
 platform, dan aplikasi, lalu menghapusnya setelah eksekusi. Jangan menyimpan,
 meng-cache, mencatat, atau memasukkannya ke error. `storage.set` harus
-mengganti seluruh state persisten aplikasi, bukan menggabungkannya.
+mengganti seluruh state persisten aplikasi, bukan menggabungkannya. Byte yang
+sama mendasari [`context.storage.get()`](/reference/context) dan `set()`, serta
+`launch({ storage })` di [@e2e-dev/core](/core).
 
 ## Error
 
@@ -267,7 +283,9 @@ kodenya.
 
 - Hanya `NODE_STALE` dan `FRAME_NOT_FOUND` yang dapat dicoba ulang.
 - Gunakan `ACTION_MAY_HAVE_COMMITTED` ketika aksi mungkin sudah berlaku,
-  sehingga runner tidak mengulanginya.
+  sehingga runner tidak mengulanginya. Saat `call.signal` dibatalkan, periksa
+  `isTimeoutReason(call.signal.reason)` untuk membedakan timeout dari
+  pembatalan.
 - `INVALID_STATE` menjadi `APP_NOT_OPEN`, dan `UNSUPPORTED_CAPABILITY` adalah
   error konfigurasi.
 - Error yang tidak dikenal menjadi kegagalan infrastruktur.
@@ -292,10 +310,13 @@ extend(step) {
 },
 ```
 
-`context` menempatkan anggotanya berdampingan dengan anggota inti, sehingga tes
-memanggil `context.home()`. `metadata` adalah nilai biasa yang dibaca tes
-melalui `context.metadata`, misalnya nama perangkat. Jika proyek memiliki
-beberapa engine, tes dapat mempersempit tipe dengan `context.platform`.
+Anggota `context` ditempatkan pada `context` tes berdampingan dengan anggota
+inti, sehingga tes memanggil `context.home()`. `screen` pada
+`extend(step, screen)` adalah `ScreenScope`: query dan input layar yang fokus,
+tanpa `navigate`, `back`, dan `screenshot`. `metadata` adalah nilai biasa yang
+dibaca tes melalui `context.metadata`, misalnya nama perangkat. Tes
+mempersempit tipe dengan `context.platform` untuk menjangkau anggota satu
+engine bila proyek memiliki beberapa engine.
 
 Tipe anggota berasal dari tipe kembalian `extend` milik handle. Tes yang
 menggunakan tipe konfigurasi proyek mendapatkannya tanpa tipe tambahan:
@@ -313,10 +334,16 @@ export const test = base.extend<{}, {}, typeof config>();
 | --- | --- |
 | `expectable(target, matchers)` | Membuat `expect(member)` mengembalikan matcher yang dibuat dengan `step({ kind: 'assertion' })` |
 | `customLocator(screen, expression)` | Mengembalikan `Locator` untuk query kustom, dengan expression `{ kind: 'custom', type, value }` yang diteruskan utuh ke `locate` |
-| `scopeScreen(screen, wrap)` | Mengembalikan `Screen` yang menjalankan setiap query di dalam suatu scope, seperti WebView, dengan membungkusnya dalam expression kustom |
+| `scopeScreen(screen, wrap)` | Mengembalikan `ScreenScope` yang menjalankan setiap query di dalam suatu scope, seperti WebView, dengan membungkusnya dalam expression kustom |
 
-Anggota tidak boleh menimpa anggota inti. `agentTools` adalah record nilai
-`defineTool` berdasarkan nama yang dipanggil model. Lihat
+Hanya `navigate` dan `back` yang boleh menggantikan anggota inti. `agentTools`
+adalah record nilai `defineTool` berdasarkan nama yang dipanggil model. Engine
+dengan tombol sendiri mengembalikan hook `keyboard(core, info, step)` yang
+membangun `screen.keyboard` setiap layar, seperti milik core dengan `isShown`
+di sampingnya, atau milik browser yang menerima setiap nama tombol. Tambahkan
+anggota app, seperti `install` milik perangkat, melalui `app`. Beri tipe opsi
+peluncuran kustom melalui parameter `AppType` pada `EngineExtension` dan
+validasi di `openApp`. Lihat
 [`extend` di `e2e/engine`](/reference/engine#extensions).
 
 ## Tab, jendela, dan pengguna kedua
@@ -335,14 +362,15 @@ layar yang sedang fokus, sama seperti pemanggilan agent.
 `context.create()` memanggil `worker.open()` lagi pada worker yang sama,
 sehingga setiap handle harus terisolasi dari handle lain yang dibuka worker
 tersebut. Jika tidak ada ruang untuk handle tambahan, lempar
-`UNSUPPORTED_CAPABILITY`. Lihat [Layar di `e2e/engine`](/reference/engine#screens).
+`UNSUPPORTED_CAPABILITY` dari `open`. Lihat [Layar di `e2e/engine`](/reference/engine#screens).
 
 ## Kirim paket tool
 
 Untuk operasi platform yang tidak ada di set aksi, kirim
 [tool proyek](/tools) yang dibuat dengan `defineTool`, dengan `platforms`
 diatur agar masing-masing hanya tampil pada target yang kompatibel, seperti
-yang dilakukan `@e2e-dev/mobile/tools`.
+yang dilakukan `@e2e-dev/mobile/tools`. Tool yang memerlukan handle masuk ke
+`agentTools` milik `extend`.
 
 ## Membukanya dengan nama
 

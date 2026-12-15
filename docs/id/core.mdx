@@ -25,6 +25,10 @@ tanpa runner tes: tidak ada file konfigurasi, laporan, atau `expect`.
 | Mengendalikan aplikasi dari program sendiri: skrip, scraper, bot, atau penyiapan data tes | `@e2e-dev/core` |
 | Membuka browser atau perangkat kedua di dalam tes | [`context.create()`](/reference/context#create) |
 
+Mulai `@e2e-dev/core` 0.27.0, `launch()` berjalan mandiri bahkan di dalam tes
+`e2e`. Langkah dan videonya tidak masuk ke laporan tes. Tutup setiap context
+dengan `await using` atau `await context.close()`.
+
 ## Instalasi
 
 <CodeGroup>
@@ -69,7 +73,7 @@ await using root = await launch(web(), { app: { url: 'https://shop.example.com' 
 
 for (const sku of ['A-1001', 'B-2040']) {
   await using context = await root.create({ name: sku });
-  await context.app.open(`/products/${sku}`);
+  await context.screen.navigate(`/products/${sku}`);
   const soldOut = context.screen.getByText('Sold out', { exact: false, visible: true });
   if (await soldOut.isVisible()) continue;
   const price = await context.screen.getByTestId('sale-price').textContent();
@@ -84,16 +88,17 @@ Mulai `@e2e-dev/core` 0.27.0, `launch` mengembalikan context. Versi sebelumnya
 mengembalikan host yang membuka context dengan `newSession()`.
 
 `screen` menggunakan API yang sama seperti di tes: lihat
-[screen](/reference/screen). `await using` membuang context beserta browsernya
-di akhir blok. Fitur ini memerlukan Node.js 24 atau Bun. Pada Node.js 22,
-panggil `close()` di dalam `finally`:
+[screen](/reference/screen). Gunakan `await using` untuk setiap context. Context
+itu ditutup di akhir blok, sedangkan worker bersama tetap terbuka sampai context
+terakhir ditutup. `await using` memerlukan Node.js 24 atau Bun. Pada Node.js 22,
+panggil `close()` di dalam blok `finally`.
 
 ```ts
 const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 try {
-  await context.app.open('/products/A-1001');
+  await context.screen.navigate('/products/A-1001');
 } finally {
-  await context.close(); // closes every context create() made too
+  await context.close();
 }
 ```
 
@@ -102,19 +107,21 @@ try {
 | Instance engine | Context dapat memakai instance engine yang sama; setiap `launch()` memulai worker sendiri, misalnya browser sendiri. |
 | Context tambahan | `context.create()` membuka context lain pada worker yang sama, dengan storage tersendiri: pengguna kedua. Anda dapat membuka context sebanyak apa pun sekaligus. Pada `desktop()`, pemanggilan ini menghasilkan `UNSUPPORTED_CAPABILITY` karena worker desktop hanya mengendalikan satu context. |
 | Perangkat | Setiap `launch()` dengan `mobile()` mengklaim sesi perangkat sendiri. Lihat [Beberapa peluncuran pada perangkat](#several-hosts-on-devices). |
-| Batas waktu | Tindakan, penantian, dan pembacaan memiliki batas waktu bawaan 30 detik; `app.open()` dan `app.restart()` memiliki batas waktu bawaan 120 detik. Ubah dengan `launch({ timeout })`. |
+| Peluncuran aplikasi | Tidak ada yang terbuka sampai `context.app.open()` atau `screen.navigate()` dipanggil. Pembacaan atau tindakan `screen` sebelum itu gagal dengan `APP_NOT_OPEN`. |
+| Batas waktu | Tindakan, penantian, dan pembacaan memiliki batas waktu bawaan 30 detik; `screen.navigate()` dan `app.open()` memiliki batas waktu bawaan 120 detik. Ubah dengan `launch({ timeout })`. |
 | Pembatalan | Berikan `AbortSignal` ke `launch({ signal })` atau `create({ signal })`. |
-| Ctrl-C | `launch` tidak memasang handler signal. Batalkan `signal` dari handler `SIGINT` Anda sendiri agar browser dan perangkat tidak tertinggal (lihat contoh di bawah). |
-| File | Screenshot dan unduhan disimpan di folder sementara yang dihapus saat `close()`. Berikan `artifactsDir` agar file tetap disimpan. |
+| Ctrl-C | `launch` tidak memasang handler signal. Batalkan signal dari handler `SIGINT` Anda sendiri untuk membatalkan pekerjaan. Tutup setiap context dengan `await using` atau di dalam `finally`. |
+| File | Screenshot dan unduhan disimpan di folder sementara yang dihapus saat context terakhir ditutup. Berikan `artifactsDir` agar file tetap disimpan. |
 
-Dalam skrip, hubungkan Ctrl-C ke signal. Pemanggilan yang dibatalkan akan
-menghasilkan `CANCELLED`, dan `await using` tetap menutup context:
+Saat Ctrl-C ditekan, pemanggilan yang terputus menghasilkan `CANCELLED` dan
+`await using` menutup context ketika skrip keluar dari blok.
 
 ```ts
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
 await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await context.app.open();
 ```
 
 Semua opsi tercantum di [referensi](/reference/core).
@@ -141,7 +148,7 @@ sesi itu milik peluncuran lain maupun worker dari `e2e run`.
 - Peluncuran memegang perangkat sejak aplikasinya dibuka. Target yang hanya
   menyebut `appPath` membuka aplikasi saat `context.app.open()`, sehingga
   peluncuran kedua sebelum itu dapat memilih perangkat yang sama. Panggil
-  `context.installApp()` dan `context.app.open()` pada setiap context sebelum
+  `context.app.install()` dan `context.app.open()` pada setiap context sebelum
   meluncurkan yang berikutnya, atau tentukan perangkat setiap peluncuran melalui
   opsi `device`.
 - Jika program dihentikan, eksekusi berikutnya otomatis menutup sesi lokal
@@ -178,13 +185,14 @@ import { mobile } from '@e2e-dev/mobile/engine';
 await using context = await launch(mobile({ platform: 'ios' }), {
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
 });
-await context.app.open('/products/A-1001');
+await context.screen.navigate('/products/A-1001');
 ```
 
-`app.linkBase` membuat `app.open(path)` membuka tautan di aplikasi:
+`app.linkBase` membuat `screen.navigate(path)` membuka tautan di aplikasi:
 `https://shop.example.com/products/A-1001` sebagai universal link pada contoh
 ini, atau `shopapp://products/A-1001` dengan `linkBase: 'shopapp://'`. Tanpa
-opsi ini, `app.open()` meluncurkan aplikasi tanpa menerima jalur.
+opsi ini, `screen.navigate()` menerima URL lengkap dengan skema aplikasi apa
+pun. Program yang dimulai dari layar utama memanggil `context.app.open()`.
 `linkBase` juga dapat digunakan pada target `e2e.config.ts`; lihat
 [konfigurasi](/reference/config#linkbase).
 
@@ -196,8 +204,8 @@ Simulator iOS dapat menghentikan tautan dengan skema khusus pada prompt
 
 Berikan `desktop()` dan aplikasi Mac atau Windows: `appPath` untuk bundle
 `.app` atau `.exe` yang sudah dibangun, atau `bundleId` untuk aplikasi yang
-terpasang. Anggota desktop seperti `closeApp()` tersedia langsung pada context,
-bersama `screen` dan `app`.
+terpasang. Buka dengan `context.app.open()` dan tutup dengan
+`context.app.close()`.
 
 ```ts title="sign-in.ts"
 import { launch } from '@e2e-dev/core';
@@ -207,7 +215,7 @@ await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app
 await context.app.open();
 await context.screen.getByRole('textbox', 'Username').fill('ada');
 await context.screen.getByRole('button', 'Sign in').tap();
-await context.closeApp();
+await context.app.close();
 ```
 
 <Note>
@@ -223,7 +231,8 @@ yang memakainya.
 `headed: true` ke `launch`. Aplikasi yang tidak membuka jendela di latar
 belakang, seperti aplikasi berbasis dokumen, memerlukan `headed: true` atau
 `desktop({ physicalInput: true })`.
-[`context`](/desktop#control-the-app) membahas jendela dan input keyboard.
+[`context`](/desktop#control-the-app) membahas jendela, dan
+`screen.keyboard` membahas input keyboard.
 
 ## Simpan status masuk
 
@@ -326,7 +335,7 @@ await using root = await launch(web(), {
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
 });
 await using context = await root.create({ name: 'best-coupon' });
-await context.app.open('/products/A-1001');
+await context.screen.navigate('/products/A-1001');
 
 await context.agent.act('Add the item to the cart and apply the coupon with the largest discount');
 // A check after the step lets the cache keep its recording.
@@ -410,9 +419,10 @@ melalui `@e2e-dev/core`. Luncurkan satu context per worker atau file tes.
 
       shop: async ({ root }, use, testInfo) => {
         await using shop = await root.create({ name: testInfo.testId });
+        await shop.app.open();
         await use(shop);
         if (testInfo.status !== testInfo.expectedStatus) {
-          const shot = await shop.app.screenshot('failure');
+          const shot = await shop.screen.screenshot('failure');
           await testInfo.attach('e2e screenshot', { path: shot, contentType: 'image/png' });
         }
       },
@@ -423,7 +433,6 @@ melalui `@e2e-dev/core`. Luncurkan satu context per worker atau file tes.
     import { test } from './fixtures.ts';
 
     test('turns on dark mode', async ({ shop }) => {
-      await shop.app.open('/');
       await shop.agent.act('open settings and turn on dark mode');
       await shop.screen.getByRole('switch', 'Dark mode', { checked: true }).waitFor();
     });
@@ -455,7 +464,7 @@ melalui `@e2e-dev/core`. Luncurkan satu context per worker atau file tes.
 
     test('applies-a-coupon', async ({ shop, signal, task }) => {
       await using context = await shop.create({ name: task.name, signal });
-      await context.app.open('/products/A-1001');
+      await context.screen.navigate('/products/A-1001');
       await context.agent.act('add the item to the cart and apply SAVE10');
       await context.screen.getByRole('button', /pay now/i).waitFor();
       const total = await context.screen.getByTestId('order-total').textContent();

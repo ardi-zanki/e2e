@@ -214,7 +214,7 @@ melakukan eksplorasi di sana dan tidak memerlukan model.
 ## Abaikan temuan yang sudah ditinjau
 
 Eksplorasi tidak mengetahui temuan yang dilaporkan pada eksekusi sebelumnya.
-Cantumkan temuan yang sudah ditolak tim di `context` agent, lalu jalankan
+Cantumkan temuan yang sudah ditolak tim di [`context`](/reference/config#context) agent, lalu jalankan
 eksplorasi dengan `--agent explorer`:
 
 ```ts title="e2e.config.ts"
@@ -281,13 +281,13 @@ temuan dan melaporkannya sebagai bug hanya jika tes tersebut gagal.
   serta durasinya saat selesai.
 - Jangan mengubah data pada situs bersama atau situs produksi.
 
-Agent menangani penyiapan lainnya, seperti akun berisi data awal dan sign-in,
-berdasarkan skill.
+Agent menangani penyiapan lainnya (seperti akun berisi data awal dan sign-in)
+dengan skill `e2e` dan dokumen bawaan `node_modules/e2e/docs/explore.mdx`.
 
 ### Pasang skill
 
-Coding agent menjalankan bug bash menggunakan [`e2e` skill](/coding-agents),
-yang dipasang oleh `e2e init`. Untuk memasangnya tanpa `init`:
+Pasang [skill `e2e`](/coding-agents) agar coding agent mengikuti alur bug bash
+(`e2e init` memasangnya otomatis). Untuk memasangnya tanpa `init`:
 
 <CodeGroup>
 ```bash npm
@@ -344,8 +344,6 @@ screenshot dan video explorer jika engine merekamnya.
 Video tidak disamarkan. Jika explorer mengetik kata sandi, periksa video
 sebelum membagikannya.
 </Warning>
-
-Untuk membaca prosedur lengkap, jalankan `npx e2e guide bug-bash`.
 
 ### Tes reproduksi
 

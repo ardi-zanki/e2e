@@ -59,8 +59,8 @@ di dalam header. `browser` memerlukan target web:
 import { expect } from 'e2e';
 import { test } from '@e2e-dev/web';
 
-test('lists my orders', async ({ app, context, request }) => {
-  await app.open('/sign-in');
+test('lists my orders', async ({ context, request, screen }) => {
+  await screen.navigate('/sign-in');
   // ...sign in through the UI...
   const cookies = await context.cookies('/api/orders');
   const headers = { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') };
@@ -68,7 +68,7 @@ test('lists my orders', async ({ app, context, request }) => {
 });
 ```
 
-[`browser.cookies(url)`](/reference/web#cookies) hanya mengembalikan cookie
+[`context.cookies(url)`](/reference/web#cookies) hanya mengembalikan cookie
 yang akan dikirim browser ke URL tersebut. Cookie dari situs lain, seperti
 penyedia sign-in, tidak disertakan di header. Jika URL tidak diberikan,
 fungsi ini mengembalikan semua cookie browser.
