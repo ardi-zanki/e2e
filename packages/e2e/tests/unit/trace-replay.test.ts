@@ -891,3 +891,63 @@ describe('replayTrace: the recorded control is gone and a twin is left', () => {
     expect(host.calls).toEqual([]);
   });
 });
+
+describe('replayTrace: a twin refusal outlives the looks that caused it', () => {
+  const button = (id: string, testId: string): SemanticNode => ({ ref: { id, revision: 'r1' }, role: 'button', name: 'Reserve now', testId });
+  // The place was proven in one container, so a lone semantic survivor would pass the twin check by itself:
+  // only the refusal an earlier look made can stop it.
+  const recorded = { role: 'button', name: 'Reserve now', testId: 'reserve-a', position: { index: 0, of: 2, sharedContainer: true as const } };
+  /** Two same-named controls under other test ids on the first look, one of them on every look after it. */
+  const twoThenOne = (host: TestHost, extra: SemanticNode[] = []) => {
+    let captures = 0;
+    host.capture = async () => {
+      captures += 1;
+      return screen(captures === 1 ? [button('b', 'reserve-b'), button('c', 'reserve-c'), ...extra] : [button('b', 'reserve-b'), ...extra]);
+    };
+  };
+
+  it('does not tap the lone survivor of two semantic twins once the recorded test id stays gone', async () => {
+    const host = makeHost({});
+    twoThenOne(host);
+    const press: RecordedAction = { name: 'tap', summary: 'tap button "Reserve now"', target: recorded };
+    expect(await replayTrace(host, trace([press]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).toEqual([]);
+    // It looked again for the recorded test id before it gave up.
+    expect(host.looks.length).toBeGreaterThan(1);
+  });
+
+  it.each(['source', 'destination'] as const)('does not drag the lone survivor of two semantic twins as its %s', async (end) => {
+    const host = makeHost({});
+    twoThenOne(host, [email]);
+    const other = { role: 'textbox', name: 'Email' };
+    const drag: RecordedAction =
+      end === 'source'
+        ? { name: 'drag', summary: 'drag', target: recorded, destination: other }
+        : { name: 'drag', summary: 'drag', target: other, destination: recorded };
+    expect(await replayTrace(host, trace([drag]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).toEqual([]);
+    expect(host.looks.length).toBeGreaterThan(1);
+  });
+
+  it('still picks by place when the recorded test id returns on both twins', async () => {
+    const taps: unknown[] = [];
+    const host = makeHost({ onAction: (name, detail) => void (name === 'tap' && taps.push(detail)) });
+    let captures = 0;
+    host.capture = async () => {
+      captures += 1;
+      return screen(captures === 1 ? [button('b', 'reserve-b'), button('c', 'reserve-c')] : [button('a1', 'reserve-a'), button('a2', 'reserve-a')]);
+    };
+    const press: RecordedAction = { name: 'tap', summary: 'tap button "Reserve now"', target: recorded };
+    expect(await replayTrace(host, trace([press]))).toMatchObject({ completed: true, executed: 1 });
+    expect(taps).toEqual([{ id: 'a1' }]);
+  });
+
+  it('hands a scrollUntil off while one twin of its list is left, instead of searching the whole screen', async () => {
+    // A list that filled the screen is searched as the screen once it is lost, but a twin of it is no lost list.
+    const ledger = { role: 'list', name: 'Ledger', testId: 'ledger-main', twinsWithoutTestId: true as const };
+    const host = makeHost({ nodes: [{ ref: { id: 'l2', revision: 'r1' }, role: 'list', name: 'Ledger', testId: 'ledger-side', rect: { x: 0, y: 0, width: 1280, height: 600 } }] });
+    const scroll: RecordedAction = { name: 'scrollUntil', summary: 'scroll down until "Row 333" shows', text: 'Row 333', direction: 'down', target: ledger, spans: 0.9 };
+    expect(await replayTrace(host, trace([scroll]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).toEqual([]);
+  });
+});

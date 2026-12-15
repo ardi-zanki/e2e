@@ -47,12 +47,14 @@ export type RelocationResult =
   /**
    * Several nodes share the matched identity; a caller with other evidence (a recorded point) may still tell them apart.
    * `twinLeft` marks named matches refused as twins of the recorded node: one match where the recording saw twins of it,
-   * or one or more once the test id an earlier look found the node by is gone. Each is as likely a twin, so no other
-   * evidence settles it and no candidate may be picked. A replay that looks again keeps the mark on later looks of that
-   * relocation. `crossContainer` marks a recorded place that cannot be followed: the recording counted it across rows or
-   * cards, the live twins no longer share one container, the recording is older than the proof that they did, or a
-   * test-id position reaches a different semantic match set. No coordinate or screen-scroll fallback may settle it,
-   * and waiting cannot make it true, so a replay hands off at once.
+   * or one or more once the test id an earlier look found the node by is gone, including several semantic matches under
+   * a recorded place, which no place can choose among. Each is as likely a twin, so no other evidence settles it and no
+   * candidate may be picked. A replay that looks again keeps the mark on later looks of that relocation and refuses a
+   * lone survivor of the same tier, so it still waits for the test id to return. `crossContainer` marks a recorded place
+   * that cannot be followed: the recording counted it across rows or cards, the live twins no longer share one
+   * container, the recording is older than the proof that they did, or a lone semantic match is left by a place without
+   * that proof. No coordinate or screen-scroll fallback may settle it, and waiting cannot make it true, so a replay
+   * hands off at once.
    */
   | {
       readonly kind: 'failed';
