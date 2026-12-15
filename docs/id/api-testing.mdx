@@ -53,7 +53,7 @@ sebuah matcher terpenuhi.
 
 `request` tidak mengirim cookie browser. Untuk memanggil API sebagai pengguna
 yang sudah masuk lewat tes, kirim cookie yang disimpan browser untuk URL itu
-di dalam header. `browser` memerlukan target web:
+di dalam header. `context.cookies()` memerlukan target web:
 
 ```ts title="tests/orders-api.e2e.ts"
 import { expect } from 'e2e';

@@ -170,7 +170,10 @@ memilikinya. `dragAt(from, to)` menyeret di antara kedua titik melalui jenis
 pointer `dragTo` milik engine. Tanpanya, engine dengan tindakan `dragTo`
 menyeret berdasarkan id ketika kedua titik jatuh pada dua kontrol tercantum
 yang berbeda. `dragAt` lainnya gagal dengan `UNSUPPORTED_CAPABILITY`.
-`hitTest(point)` menemukan kontrol di sebuah titik tanpa bertindak. Engine
+`swipeAt(from, to)` menggeser di antara kedua titik melalui jenis pointer
+`swipeTo`. Titik awalnya direkam seperti titik `tapAt`, dan replay mempertahankan
+jalur dari sana. `swipeAt` tersedia mulai `e2e` 0.27.0. `hitTest(point)`
+menemukan kontrol di sebuah titik tanpa bertindak. Engine
 dengan keyboard menambahkan `typeText`, `pressKey`, dan `dismissKeyboard`
 untuk kontrol yang difokuskan. `upload(target, paths)` menerima jalur relatif
 terhadap proyek dan file `sample:` yang tercantum di bawah
@@ -199,7 +202,8 @@ yang sama: tool tersedia melalui `ctx.step.tools` hanya jika executor
 mendeklarasikan `tools: true`. Berikan tool kepada model dengan
 `createProjectTools(ctx, ctx.step.tools ?? {})`. Fungsi ini menjalankannya
 dengan pencatatan anggaran langkah dan memungkinkan pemanggilan hanya-baca
-diputar ulang sesuai [aturan cache](/tools#cached-runs). Jika tool yang
+diputar ulang sesuai [aturan cache](/tools#cached-runs) yang sama dengan agent
+bawaan. Jika tool yang
 dikembalikan memiliki `toModelOutput`, panggil metode itu untuk membuat hasil
 yang akan dibaca model.
 
@@ -273,7 +277,16 @@ cache hanya memakai nama untuk menentukan apakah pemanggilan tool hanya-baca
 dari executor dapat diputar ulang. Jika tool hanya-baca yang dibungkus dengan
 `createProjectTools` memiliki nama sama dengan tool dari pemanggilan
 `agent.act` atau konfigurasi agent, cache merekamnya sebagai pemanggilan tool
-tersebut dan replay menjalankan tool itu.
+tersebut dan replay menjalankan tool langkah dengan nama tersebut. Tool lain yang dibawa
+executor sendiri mengakhiri rekaman sebagai celah pada pemanggilan pertamanya,
+apa pun nilai `mutates`-nya: tool dengan nama lain, tool dari
+`extend({ tools })`, pemanggilan `ctx.budgets.runTool` biasa, atau tool lain
+yang ditambahkan ke `createToolLoopExecutor`. Agent dengan executor kustom tidak
+memiliki `tools` terkonfigurasi, jadi hanya tool `agent.act` yang dapat cocok.
+Rilis sebelumnya hanya meninggalkan celah untuk pemanggilan `mutates: true` dan
+memutar ulang langkah dengan tool loop kustom secara utuh. Entri diberi kunci
+berdasarkan agent terkonfigurasi dan konteksnya, bukan executor, sehingga
+mengganti executor agent tetap mempertahankan entrinya.
 
 Tool lain yang dibawa executor sendiri mengakhiri rekaman sebagai celah pada
 pemanggilan pertama, apa pun nilai `mutates`-nya. Contohnya tool dengan nama

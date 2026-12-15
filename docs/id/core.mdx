@@ -23,7 +23,8 @@ tanpa runner tes: tidak ada file konfigurasi, laporan, atau `expect`.
 | Menulis tes dan menjalankannya secara lokal maupun di CI, dengan laporan | `e2e`. Lihat [panduan cepat](/quickstart). |
 | Memberi coding agent sesi langsung di aplikasi Anda | [MCP server](/coding-agents#let-the-agent-use-the-app) |
 | Mengendalikan aplikasi dari program sendiri: skrip, scraper, bot, atau penyiapan data tes | `@e2e-dev/core` |
-| Membuka browser atau perangkat kedua di dalam tes | [`context.create()`](/reference/context#create) |
+| Menjalankan engine dan agent e2e di dalam Playwright Test, Vitest, atau test runner lain | `@e2e-dev/core`. Lihat [Gunakan di test runner lain](#use-in-another-test-runner). |
+| Menyertakan langkah dan video pengguna kedua dalam laporan tes `e2e` | [`context.create()`](/reference/context#create). Tes menutup context itu secara otomatis. |
 
 Mulai `@e2e-dev/core` 0.27.0, `launch()` berjalan mandiri bahkan di dalam tes
 `e2e`. Langkah dan videonya tidak masuk ke laporan tes. Tutup setiap context
@@ -106,7 +107,7 @@ try {
 | --- | --- |
 | Instance engine | Context dapat memakai instance engine yang sama; setiap `launch()` memulai worker sendiri, misalnya browser sendiri. |
 | Context tambahan | `context.create()` membuka context lain pada worker yang sama, dengan storage tersendiri: pengguna kedua. Anda dapat membuka context sebanyak apa pun sekaligus. Pada `desktop()`, pemanggilan ini menghasilkan `UNSUPPORTED_CAPABILITY` karena worker desktop hanya mengendalikan satu context. |
-| Perangkat | Setiap `launch()` dengan `mobile()` mengklaim sesi perangkat sendiri. Lihat [Beberapa peluncuran pada perangkat](#several-hosts-on-devices). |
+| Perangkat | Setiap `launch()` dengan `mobile()` mengklaim sesi perangkat sendiri. Lihat [Beberapa peluncuran pada perangkat](#several-launches-on-devices). |
 | Peluncuran aplikasi | Tidak ada yang terbuka sampai `context.app.open()` atau `screen.navigate()` dipanggil. Pembacaan atau tindakan `screen` sebelum itu gagal dengan `APP_NOT_OPEN`. |
 | Batas waktu | Tindakan, penantian, dan pembacaan memiliki batas waktu bawaan 30 detik; `screen.navigate()` dan `app.open()` memiliki batas waktu bawaan 120 detik. Ubah dengan `launch({ timeout })`. |
 | Pembatalan | Berikan `AbortSignal` ke `launch({ signal })` atau `create({ signal })`. |
@@ -128,7 +129,7 @@ Semua opsi tercantum di [referensi](/reference/core).
 
 <a id="several-hosts-on-devices" />
 
-### Beberapa host pada perangkat
+### Beberapa peluncuran pada perangkat
 
 Tanpa opsi `session`, setiap peluncuran `mobile()` mengendalikan perangkat
 melalui sesi agent-device sendiri, dengan nama yang berasal dari run id
@@ -264,7 +265,8 @@ context pemulih.
 
 ## Berikan secret
 
-Berikan nilai secret ke `launch`, lalu isi field dengan namanya.
+Berikan nilai secret ke `launch`, lalu isi field dengan namanya melalui
+`secrets.get()`.
 
 ```ts
 import { launch, secrets } from '@e2e-dev/core';
@@ -383,8 +385,8 @@ dikonfirmasi, sedangkan kegagalan pada kode locator Anda sendiri (seperti
 | Opsi | Bawaan | Keterangan |
 | --- | --- | --- |
 | `dir` | `E2E_CACHE_DIR`, lalu `.e2e/cache` | Direktori cache (relatif terhadap `cwd` milik `launch`). |
-| `mode` | `read-write` | Atur ke `read-only` agar dapat memutar ulang tanpa menulis. |
-| `strict` | `false` | Gagal saat rekaman sudah usang alih-alih beralih ke model. |
+| `mode` | `read-write`, `read-only` bila `CI` diatur | Atur ke `read-only` agar dapat memutar ulang tanpa menulis, atau `off`. Berikan mode saja sebagai string, seperti `cache: 'read-write'`. |
+| `strict` | `false` | Gagal saat rekaman sudah usang atau tidak ada alih-alih memanggil model. Rekaman yang tidak ada gagal mulai `@e2e-dev/core` 0.27.0; rilis sebelumnya menjalankannya langsung. |
 | `store` | - | [`CacheStore`](/cache) khusus sebagai pengganti file lokal. |
 
 ## Gunakan di runner tes lain

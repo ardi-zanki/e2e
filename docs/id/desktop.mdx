@@ -167,13 +167,15 @@ test('signs in', async ({ app, screen }) => {
 ```
 
 Role memakai nama yang sama seperti di web: `textbox`, `checkbox`, `combobox`,
-`button`. Temukan teks statis dengan `getByText`. macOS menamai field tanpa
+`button`. Temukan teks statis dengan `getByText`. Engine menamai field tanpa
 label dengan placeholder-nya, jadi temukan dengan
 `getByRole('textbox', 'Username')` atau `getByLabel('Username')`;
 `getByPlaceholder` tidak didukung. `getByTestId` menemukan `AXIdentifier`
-milik kontrol (`accessibilityIdentifier` di AppKit dan SwiftUI). Lihat
-[Role dan nama](/reference/desktop#roles-and-names) untuk cara elemen macOS
-dipetakan ke role.
+milik kontrol di macOS (`accessibilityIdentifier` di AppKit dan SwiftUI), dan
+`AutomationId` UI Automation di Windows (`Name` kontrol di Windows Forms,
+`AutomationProperties.AutomationId` di WPF dan WinUI). Lihat
+[Role dan nama](/reference/desktop#roles-and-names) untuk cara elemen dipetakan
+ke role.
 
 ## Kendalikan aplikasi
 

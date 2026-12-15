@@ -82,7 +82,7 @@ elemen yang hanya muncul setelah sign-in sebelum menyimpan sesi.
 | Hanya satu tes penyiapan yang boleh mendeklarasikan nama sesi tertentu | Error saat pengumpulan tes |
 | Body penyiapan harus menyimpan semua nama yang dideklarasikannya | Kontrak sesi gagal |
 | Jangan menyimpan nama sesi yang tidak dideklarasikan | Kontrak sesi gagal |
-| Engine target harus mendukung penyimpanan dan pemulihan state | Error saat pengumpulan tes sebelum tes berjalan (browser cloud per-attempt tidak dapat menyimpan sesi) |
+| Engine target harus mendukung penyimpanan dan pemulihan state | Penyiapan gagal dengan `UNSUPPORTED_CAPABILITY` saat menyimpan (browser cloud per-attempt tidak dapat menyimpan sesi) |
 
 Jika penyiapan gagal, tes yang bergantung pada sesinya dilewati, sementara
 tes lain tetap berjalan.
@@ -321,8 +321,8 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
 ```
 
 - Tanpa `session`, context baru dimulai dalam keadaan keluar pada target browser dan Electron.
-- Laporan mencantumkan langkah dan video atas nama context tersebut, lalu menutupnya bersama tes.
-- Fitur ini tersedia pada target web, Electron, dan mobile. Electron dan mobile tidak menyimpan sesi, jadi `session` tidak berlaku di sana: proses kedua Electron dimulai dengan data kosong, sedangkan mobile memakai perangkat kosong lain dari pool target dengan data aplikasi yang sudah ada. Target desktop tidak mendukungnya.
+- Laporan mencantumkan langkah dan video atas `name`, dan context ditutup bersama tes.
+- Fitur ini tersedia pada target web, Electron, dan mobile. Electron dan mobile tidak menyimpan sesi, jadi `session` tidak berlaku di sana: proses kedua Electron dimulai dengan data kosong, sedangkan mobile memakai perangkat bebas lain dari pool target dengan data aplikasi apa pun yang dimiliki perangkat itu. Target desktop tidak mendukungnya.
 
 Lihat [`context.create`](/reference/context#create) untuk aturan nama dan error.
 
