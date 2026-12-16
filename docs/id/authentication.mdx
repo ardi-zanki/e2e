@@ -297,19 +297,17 @@ disimpan. Jika persona tidak memerlukan sesi terpisah,
 
 ## Dua pengguna dalam satu tes
 
-Tersedia mulai `e2e` 0.27.0 dengan `@e2e-dev/web` 0.18.0.
-
-`context.create()` menambahkan pengguna kedua ke tes: browser context lain
-dalam browser yang sama, dengan cookie, `screen`, dan `agent` sendiri.
-Sebut nama sesi tersimpan yang menjadi titik awalnya, lalu cantumkan sesi itu
-di opsi `sessions` tes agar tes setup-nya dijalankan lebih dulu.
+Gunakan fixture `launch` untuk menambahkan pengguna kedua dengan cookie,
+`screen`, dan `agent` terpisah. Cantumkan sesi tersimpan pengguna kedua di
+`sessions` agar tes setup-nya dijalankan lebih dulu. Teruskan sesi itu ke
+`launch`.
 
 ```ts title="tests/review.e2e.ts"
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
   await screen.navigate('/documents/42');
   await reviewer.screen.navigate('/documents/42');
 
@@ -320,11 +318,9 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
 });
 ```
 
-- Tanpa `session`, context baru dimulai dalam keadaan keluar pada target browser dan Electron.
-- Laporan mencantumkan langkah dan video atas `name`, dan context ditutup bersama tes.
-- Fitur ini tersedia pada target web, Electron, dan mobile. Electron dan mobile tidak menyimpan sesi, jadi `session` tidak berlaku di sana: proses kedua Electron dimulai dengan data kosong, sedangkan mobile memakai perangkat bebas lain dari pool target dengan data aplikasi apa pun yang dimiliki perangkat itu. Target desktop tidak mendukungnya.
-
-Lihat [`context.create`](/reference/context#create) untuk aturan nama dan error.
+Laporan mencantumkan langkah dan video pengulas di bawah `reviewer`. Tes
+menutup kedua context secara otomatis. Lihat [referensi `launch`](/reference/context#launch)
+untuk aturan nama, engine yang didukung, dan cara meluncurkan pada target lain.
 
 ## Selanjutnya
 

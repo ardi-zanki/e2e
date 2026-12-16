@@ -177,9 +177,9 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ag
 - **Sesi terpisah untuk setiap pengguna, dan tanpa secret di dalam tes.**
   [Tes setup](/authentication) masuk dengan `credentials.user(name)` dan
   menyimpan sesi pengguna itu. Alur seperti chat
-  menambahkan pengguna kedua dengan
-  [`context.create()`](/reference/context#create), yang dimulai dari sesi
-  tersimpan pengguna itu.
+  mencantumkan `sessions: ['reviewer']` pada opsi tesnya dan memulihkan sesi
+  pengguna kedua dengan
+  [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch).
 
 Selagi beriterasi, agent hanya menjalankan tes yang sedang diedit, berdasarkan
 nomor baris, seperti `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`,

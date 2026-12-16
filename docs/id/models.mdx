@@ -302,7 +302,7 @@ zero data retention tidak dapat memakainya.
 | Agent bawaan tidak memiliki model | `MODEL_UNAVAILABLE` | Atur `agents.<name>.model`. |
 | GitHub Copilot tidak melayani model untuk akun Anda | `MODEL_UNAVAILABLE` | Pilih id yang dilayani paket Anda. Lihat [Pilih model](/subscriptions#pick-a-model). |
 | Provider yang membaca key-nya saat konfigurasi dimuat tidak memilikinya | `CONFIG_LOAD_FAILED` | Atur key. |
-| Variabel key model tidak diatur | `MODEL_UNAVAILABLE` | Atur variabel yang disebut pesan, seperti `AI_GATEWAY_API_KEY`. Hanya langkah yang memanggil model yang gagal. Langkah `agent.act` yang sudah direkam dan tes tanpa panggilan agent tetap berjalan. Sebelum `e2e` 0.27.0 kodenya `MODEL_PROVIDER_FAILED`. |
+| Variabel key model tidak diatur | `MODEL_UNAVAILABLE` | Atur variabel yang disebut pesan, seperti `AI_GATEWAY_API_KEY`. Hanya langkah yang memanggil model yang gagal. Langkah `agent.act` yang sudah direkam dan tes tanpa panggilan agent tetap berjalan. |
 | Autentikasi gagal pada panggilan model pertama | `MODEL_PROVIDER_FAILED` | Periksa API key provider, atau jalankan `npx e2e login` untuk langganan. Untuk Vercel OIDC, pesan hanya menyebut `AI_GATEWAY_API_KEY`. Periksa `vercel login` dan `.vercel/project.json`. |
 | Paket `ai` tidak ada | `MODEL_UNAVAILABLE` | Pasang `ai`. Lihat [Pilih gateway atau provider](#pick-a-gateway-or-a-provider). |
 | Giliran kedua sebuah langkah gagal dengan `Item with id 'rs_…' not found` | `MODEL_PROVIDER_FAILED` | Biarkan `store` mati di `providerOptions`, yang merupakan bawaan, atau panggil OpenAI langsung, bukan melalui gateway. |

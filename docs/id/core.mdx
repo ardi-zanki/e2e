@@ -24,11 +24,11 @@ tanpa runner tes: tidak ada file konfigurasi, laporan, atau `expect`.
 | Memberi coding agent sesi langsung di aplikasi Anda | [MCP server](/coding-agents#let-the-agent-use-the-app) |
 | Mengendalikan aplikasi dari program sendiri: skrip, scraper, bot, atau penyiapan data tes | `@e2e-dev/core` |
 | Menjalankan engine dan agent e2e di dalam Playwright Test, Vitest, atau test runner lain | `@e2e-dev/core`. Lihat [Gunakan di test runner lain](#use-in-another-test-runner). |
-| Menyertakan langkah dan video pengguna kedua dalam laporan tes `e2e` | [`context.create()`](/reference/context#create). Tes menutup context itu secara otomatis. |
+| Menyertakan langkah dan video pengguna kedua dalam laporan tes `e2e` | [Fixture `launch`](/reference/context#launch). Tes menutup context itu secara otomatis. |
 
-Mulai `@e2e-dev/core` 0.27.0, `launch()` berjalan mandiri bahkan di dalam tes
-`e2e`. Langkah dan videonya tidak masuk ke laporan tes. Tutup setiap context
-dengan `await using` atau `await context.close()`.
+`launch()` berjalan mandiri bahkan di dalam tes `e2e`. Langkah dan videonya
+tidak masuk ke laporan tes. Tutup setiap context dengan `await using` atau
+`await context.dispose()`.
 
 ## Instalasi
 
@@ -61,19 +61,17 @@ paket `e2e` lengkap.
 
 ## Kendalikan browser
 
-`launch` menyiapkan engine dan mengembalikan context: satu context browser
-terisolasi atau aplikasi pada perangkat. Context menyediakan `screen`, `agent`,
-`storage`, dan `platform`, serta anggota dari engine secara langsung, seperti
-anggota browser `context.cookies()`.
+Setiap `launch()` membuka satu context. Di web, Anda mendapat sesi browser
+dengan cookie dan local storage sendiri. Gunakan [`screen`](/reference/screen)
+untuk bernavigasi, membaca halaman, dan berinteraksi dengannya.
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using root = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 
 for (const sku of ['A-1001', 'B-2040']) {
-  await using context = await root.create({ name: sku });
   await context.screen.navigate(`/products/${sku}`);
   const soldOut = context.screen.getByText('Sold out', { exact: false, visible: true });
   if (await soldOut.isVisible()) continue;
@@ -85,34 +83,26 @@ for (const sku of ['A-1001', 'B-2040']) {
 Jalankan dengan `node prices.ts`. Node.js dapat menjalankan file `.ts` tanpa
 langkah build.
 
-Mulai `@e2e-dev/core` 0.27.0, `launch` mengembalikan context. Versi sebelumnya
-mengembalikan host yang membuka context dengan `newSession()`.
-
-`screen` menggunakan API yang sama seperti di tes: lihat
-[screen](/reference/screen). Gunakan `await using` untuk setiap context. Context
-itu ditutup di akhir blok, sedangkan worker bersama tetap terbuka sampai context
-terakhir ditutup. `await using` memerlukan Node.js 24 atau Bun. Pada Node.js 22,
-panggil `close()` di dalam blok `finally`.
+Pada Node.js 24 atau Bun, `await using` menutup context di akhir blok. Pada
+Node.js 22, panggil `dispose()` di dalam blok `finally`.
 
 ```ts
 const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
-  await context.close();
+  await context.dispose();
 }
 ```
 
 | Aturan | Perilaku |
 | --- | --- |
-| Instance engine | Context dapat memakai instance engine yang sama; setiap `launch()` memulai worker sendiri, misalnya browser sendiri. |
-| Context tambahan | `context.create()` membuka context lain pada worker yang sama, dengan storage tersendiri: pengguna kedua. Anda dapat membuka context sebanyak apa pun sekaligus. Pada `desktop()`, pemanggilan ini menghasilkan `UNSUPPORTED_CAPABILITY` karena worker desktop hanya mengendalikan satu context. |
-| Perangkat | Setiap `launch()` dengan `mobile()` mengklaim sesi perangkat sendiri. Lihat [Beberapa peluncuran pada perangkat](#several-launches-on-devices). |
+| Perangkat | Setiap `launch(mobile(...))` langsung mengklaim sesi perangkat sendiri. Lihat [Beberapa peluncuran pada perangkat](#several-launches-on-devices). |
 | Peluncuran aplikasi | Tidak ada yang terbuka sampai `context.app.open()` atau `screen.navigate()` dipanggil. Pembacaan atau tindakan `screen` sebelum itu gagal dengan `APP_NOT_OPEN`. |
-| Batas waktu | Tindakan, penantian, dan pembacaan memiliki batas waktu bawaan 30 detik; `screen.navigate()` dan `app.open()` memiliki batas waktu bawaan 120 detik. Ubah dengan `launch({ timeout })`. |
-| Pembatalan | Berikan `AbortSignal` ke `launch({ signal })` atau `create({ signal })`. |
+| Batas waktu | Tindakan, penantian, dan pembacaan memiliki batas waktu bawaan 30 detik. `screen.navigate()` dan `app.open()` memiliki batas waktu bawaan 120 detik. Berikan `timeout` ke `launch()` untuk mengubah keduanya. |
+| Pembatalan | Berikan `signal` ke `launch()` untuk membatalkan operasi context tersebut. |
 | Ctrl-C | `launch` tidak memasang handler signal. Batalkan signal dari handler `SIGINT` Anda sendiri untuk membatalkan pekerjaan. Tutup setiap context dengan `await using` atau di dalam `finally`. |
-| File | Screenshot dan unduhan disimpan di folder sementara yang dihapus saat context terakhir ditutup. Berikan `artifactsDir` agar file tetap disimpan. |
+| File | Menutup engine menghapus screenshot dan unduhan sementara. Berikan `artifactsDir` agar file tetap disimpan. |
 
 Saat Ctrl-C ditekan, pemanggilan yang terputus menghasilkan `CANCELLED` dan
 `await using` menutup context ketika skrip keluar dari blok.
@@ -125,14 +115,39 @@ await using context = await launch(web(), { app: { url: 'https://shop.example.co
 await context.app.open();
 ```
 
-Semua opsi tercantum di [referensi](/reference/core).
+### Bagikan satu browser
+
+Untuk mengendalikan dua pengguna di browser yang sama, teruskan aplikasi
+bersama ke `prepare(web(), { app })` satu kali. `launch()` pertama memulai
+Chromium. `launch()` kedua membuka context browser terpisah dengan storage
+sendiri. Anda juga dapat mengatur viewport yang berbeda untuk setiap pengguna.
+
+```ts
+import { launch, prepare } from '@e2e-dev/core';
+import { web } from '@e2e-dev/web/engine';
+
+const app = { url: 'https://shop.example.com' };
+await using browser = prepare(web(), { app });
+await using alice = await launch(browser, { name: 'alice' });
+await using bob = await launch(browser, {
+  name: 'bob',
+  overrides: { viewport: { width: 390, height: 844 } },
+});
+await alice.screen.navigate('/products/A-1001');
+await bob.screen.navigate('/products/A-1001');
+```
+
+Menutup context Alice tidak menutup context Bob. Panggil `await browser.dispose()`
+atau gunakan `await using` untuk menutup browser beserta context yang tersisa.
+Hanya `name`, `storage`, `signal`, dan `overrides` yang dapat berbeda di antara
+[peluncuran pada engine yang disiapkan](/reference/core#prepare).
 
 <a id="several-hosts-on-devices" />
 
 ### Beberapa peluncuran pada perangkat
 
-Tanpa opsi `session`, setiap peluncuran `mobile()` mengendalikan perangkat
-melalui sesi agent-device sendiri, dengan nama yang berasal dari run id
+Tanpa opsi `session`, setiap `launch(mobile(...))` langsung memakai sesi
+agent-device sendiri, dengan nama yang berasal dari run id
 peluncuran tersebut (`e2e-h<host>-p<pid>-<run id>-t<target>-0`). Peluncuran
 tidak pernah mengambil alih perangkat yang sedang dipegang sesi lain, baik
 sesi itu milik peluncuran lain maupun worker dari `e2e run`.
@@ -153,7 +168,7 @@ sesi itu milik peluncuran lain maupun worker dari `e2e run`.
   meluncurkan yang berikutnya, atau tentukan perangkat setiap peluncuran melalui
   opsi `device`.
 - Jika program dihentikan, eksekusi berikutnya otomatis menutup sesi lokal
-  yatim yang proses pemiliknya sudah berakhir. Jika `close()` gagal menutup sesi
+  yatim yang proses pemiliknya sudah berakhir. Jika `dispose()` gagal menutup sesi
   context pada proses yang masih berjalan, error menyebutkan nama sesi itu;
   eksekusi berikutnya melewati perangkat sampai proses tersebut berakhir atau
   Anda menutup sesi secara manual.
@@ -238,15 +253,14 @@ belakang, seperti aplikasi berbasis dokumen, memerlukan `headed: true` atau
 ## Simpan status masuk
 
 `context.storage.get()` membaca cookie dan local storage sebuah browser context
-sebagai satu `Blob`. Teruskan ke `create({ storage })`, atau ke
-`launch({ storage })` pada eksekusi berikutnya, agar sesi dimulai dalam keadaan
+sebagai satu `Blob`. Teruskan ke `launch()` agar sesi dimulai dalam keadaan
 masuk. `storage.set(blob)` mengganti storage context yang terbuka, sedangkan
 `storage.clear()` mengosongkannya. Engine yang tidak memiliki storage untuk
 dibaca, seperti `mobile()`, menghasilkan `UNSUPPORTED_CAPABILITY`.
 
 ```ts
 const storage = await context.storage.get();
-await using next = await context.create({ storage });
+await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
 ```
 
 Blob tersebut memuat kredensial dalam bentuk teks biasa. Jangan simpan di log
@@ -275,6 +289,7 @@ await using context = await launch(web(), {
   app: { url: 'https://shop.example.com' },
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
+await context.screen.navigate('/login');
 await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ```
 
@@ -311,7 +326,7 @@ try {
 | `ACTION_FAILED` | Tindakan tidak selesai. Tindakan mungkin sudah sampai ke aplikasi, jadi jangan ulangi pembayaran. |
 | `APP_UNREACHABLE` | Tidak ada respons dari URL aplikasi. |
 | `CANCELLED` | `signal` membatalkan operasi atau sesi sudah ditutup. |
-| `WORKER_PROTOCOL` | Pemanggilan `create()` setelah pembersihan context gagal dan worker-nya dinonaktifkan. |
+| `ENGINE_FAILURE` | Peluncuran habis waktu saat masih membuka context, atau pembersihan gagal. Tutup engine yang disiapkan lalu siapkan yang baru. |
 
 [Error](/reference/errors) mencantumkan semua kode.
 
@@ -330,13 +345,13 @@ import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using root = await launch(web(), {
+await using context = await launch(web(), {
+  name: 'best-coupon',
   app: { url: 'https://shop.example.com' },
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   // An explicit mode records in CI too, where a defaulted one only replays.
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
 });
-await using context = await root.create({ name: 'best-coupon' });
 await context.screen.navigate('/products/A-1001');
 
 await context.agent.act('Add the item to the cart and apply the coupon with the largest discount');
@@ -369,11 +384,10 @@ Hanya test runner yang memulai service untuk factory tool.
 ### Putar ulang langkah yang direkam
 
 Atur `cache` pada `launch` untuk merekam langkah `agent.act` yang berhasil dan
-memutarnya kembali pada eksekusi berikutnya tanpa memanggil model. Beri setiap
-alur nama context yang stabil dengan `root.create({ name: 'best-coupon' })`.
-Cache juga menggunakan aplikasi, nama agent, instruksi, params, dan urutan
-pemanggilan dalam context tersebut. Root dan context tanpa nama berbagi scope
-bawaan.
+memutarnya kembali pada eksekusi berikutnya tanpa memanggil model. Berikan
+`name` yang stabil ke `launch()` untuk setiap alur. Context tanpa nama berbagi
+nama bawaan. Cache juga menggunakan aplikasi, pengaturan engine yang berlaku,
+nama agent, instruksi, params, dan urutan pemanggilan dalam context tersebut.
 
 Rekaman disimpan saat context ditutup, selama pemeriksaan seperti
 `locator.waitFor()`, `agent.assert()`, atau `agent.waitFor()` berhasil setelah
@@ -386,41 +400,42 @@ dikonfirmasi, sedangkan kegagalan pada kode locator Anda sendiri (seperti
 | --- | --- | --- |
 | `dir` | `E2E_CACHE_DIR`, lalu `.e2e/cache` | Direktori cache (relatif terhadap `cwd` milik `launch`). |
 | `mode` | `read-write`, `read-only` bila `CI` diatur | Atur ke `read-only` agar dapat memutar ulang tanpa menulis, atau `off`. Berikan mode saja sebagai string, seperti `cache: 'read-write'`. |
-| `strict` | `false` | Gagal saat rekaman sudah usang atau tidak ada alih-alih memanggil model. Rekaman yang tidak ada gagal mulai `@e2e-dev/core` 0.27.0; rilis sebelumnya menjalankannya langsung. |
+| `strict` | `false` | Gagal saat rekaman sudah usang atau tidak ada alih-alih memanggil model. |
 | `store` | - | [`CacheStore`](/cache) khusus sebagai pengganti file lokal. |
 
 ## Gunakan di runner tes lain
 
-Pertahankan Playwright Test, Vitest, atau runner tes lain untuk mengumpulkan
-tes, percobaan ulang, assertion, dan laporan. Gunakan engine dan agent e2e
-melalui `@e2e-dev/core`. Luncurkan satu context per worker atau file tes.
+Biarkan runner Anda menangani pengumpulan tes, assertion, percobaan ulang, dan
+laporan. Siapkan satu engine per worker atau file tes, lalu luncurkan context
+baru untuk setiap tes.
 
 <Tabs>
   <Tab title="Playwright Test">
-    Luncurkan satu browser per worker. Gunakan ID tes Playwright untuk memberi
-    setiap tes context dan rekaman sendiri. Lampirkan screenshot kegagalan
-    sebelum menutup context.
+    Gunakan ID tes Playwright untuk memisahkan rekaman. Lampirkan screenshot
+    kegagalan sebelum menutup context.
 
     ```ts title="tests/fixtures.ts"
     import { test as base } from '@playwright/test';
-    import { launch, type Context } from '@e2e-dev/core';
+    import { launch, prepare, type Context, type PreparedEngine } from '@e2e-dev/core';
     import { web, type WebEngine } from '@e2e-dev/web/engine';
     import { gateway } from 'ai';
 
+    const settings = {
+      app: { url: 'http://127.0.0.1:3000' },
+      agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+      cache: { dir: '.e2e/cache' },
+    };
+
     type Shop = Context<WebEngine>;
 
-    export const test = base.extend<{ shop: Shop }, { root: Shop }>({
-      root: [async ({}, use) => {
-        await using root = await launch(web(), {
-          app: { url: 'http://127.0.0.1:3000' },
-          agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
-          cache: { dir: '.e2e/cache' },
-        });
-        await use(root);
+    export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
+      engine: [async ({}, use) => {
+        await using engine = prepare(web(), settings);
+        await use(engine);
       }, { scope: 'worker' }],
 
-      shop: async ({ root }, use, testInfo) => {
-        await using shop = await root.create({ name: testInfo.testId });
+      shop: async ({ engine }, use, testInfo) => {
+        await using shop = await launch(engine, { name: testInfo.testId });
         await shop.app.open();
         await use(shop);
         if (testInfo.status !== testInfo.expectedStatus) {
@@ -441,31 +456,31 @@ melalui `@e2e-dev/core`. Luncurkan satu context per worker atau file tes.
     ```
   </Tab>
   <Tab title="Vitest">
-    Luncurkan satu browser per file dengan fixture ber-scope file, lalu buat
-    satu context per tes menggunakan `signal` dari Vitest agar batas waktu tes
-    membatalkan tindakan yang masih berjalan. Judul tes menjadi nama context.
-    Untuk judul yang mengandung spasi, gunakan ID stabil yang sesuai dengan
-    [aturan nama](/reference/core#create).
+    Teruskan `signal` dari Vitest untuk membatalkan tindakan yang masih berjalan
+    saat tes melewati batas waktu. Untuk judul yang mengandung spasi, gunakan ID
+    stabil yang sesuai dengan [aturan nama](/reference/core#launch).
 
     ```ts title="tests/checkout.test.ts"
     import { expect, test as base } from 'vitest';
-    import { launch, type Context } from '@e2e-dev/core';
+    import { launch, prepare, type PreparedEngine } from '@e2e-dev/core';
     import { web, type WebEngine } from '@e2e-dev/web/engine';
     import { gateway } from 'ai';
 
-    const test = base.extend<{ shop: Context<WebEngine> }>({
-      shop: [async ({}, use) => {
-        await using shop = await launch(web(), {
-          app: { url: 'http://127.0.0.1:3000' },
-          agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
-          cache: { dir: '.e2e/cache' },
-        });
-        await use(shop);
+    const settings = {
+      app: { url: 'http://127.0.0.1:3000' },
+      agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+      cache: { dir: '.e2e/cache' },
+    };
+
+    const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
+      engine: [async ({}, use) => {
+        await using engine = prepare(web(), settings);
+        await use(engine);
       }, { scope: 'file' }],
     });
 
-    test('applies-a-coupon', async ({ shop, signal, task }) => {
-      await using context = await shop.create({ name: task.name, signal });
+    test('applies-a-coupon', async ({ engine, signal, task }) => {
+      await using context = await launch(engine, { name: task.name, signal });
       await context.screen.navigate('/products/A-1001');
       await context.agent.act('add the item to the cart and apply SAVE10');
       await context.screen.getByRole('button', /pay now/i).waitFor();
@@ -478,17 +493,17 @@ melalui `@e2e-dev/core`. Luncurkan satu context per worker atau file tes.
 
 | Aturan | Alasannya |
 | --- | --- |
-| Satu launch per worker atau file | Setiap `launch()` memulai browser sendiri atau mengklaim perangkat sendiri. Di browser, `create()` memberi tiap tes context baru; di perangkat, reset aplikasi dengan `storage.clear()`. |
+| Pengaturan bersama | Atur `app`, agent, dan cache satu kali di `prepare()`. Setiap tes dapat memberikan `name`, `overrides`, `storage`, dan `signal` sendiri ke `launch()`. |
 | Signal | `launch` tidak memasang handler signal, sehingga penanganan `SIGINT` dan `SIGTERM` serta teardown fixture milik runner Anda tetap berlaku. |
-| Pembatalan dan batas waktu | Berikan `AbortSignal` runner Anda, seperti `signal` dari Vitest, ke `create({ signal })`. Di Playwright Test, hilangkan `signal` agar teardown fixture tetap punya batas waktu sendiri untuk mengambil screenshot kegagalan. `launch({ timeout })` mengatur batas waktu bawaan per operasi. |
-| Pastikan langkah cache tersimpan | Berikan nama context yang stabil pada setiap tes. Setelah `agent.act()`, lakukan pemeriksaan seperti `locator.waitFor()` agar `close()` menyimpan rekaman. |
-| Simpan artifact | Berikan `artifactsDir` ke `launch()` agar screenshot dan rekaman tetap tersimpan setelah `close()`, atau lampirkan saat teardown tes sementara context masih terbuka. |
+| Pembatalan dan batas waktu | Berikan `AbortSignal` runner Anda, seperti `signal` dari Vitest, ke `launch()`. Di Playwright Test, hilangkan `signal` agar teardown fixture tetap punya batas waktu sendiri untuk mengambil screenshot kegagalan. Atur `timeout` di `prepare()` untuk batas waktu bawaan per operasi. |
+| Pastikan langkah cache tersimpan | Berikan nama context yang stabil pada setiap tes. Setelah `agent.act()`, lakukan pemeriksaan seperti `locator.waitFor()` agar `dispose()` menyimpan rekaman. |
+| Simpan artifact | Berikan `artifactsDir` ke `prepare()` agar screenshot dan rekaman tetap tersimpan setelah `dispose()`, atau lampirkan saat teardown tes sementara context masih terbuka. |
 
 ## Selanjutnya
 
 <CardGroup cols={2}>
   <Card title="Referensi @e2e-dev/core" href="/reference/core">
-    Semua opsi `launch`, context, storage, dan perilaku agent.
+    Opsi `launch`, `prepare`, context, agent, dan replay.
   </Card>
   <Card title="screen" href="/reference/screen">
     Semua kueri dan tindakan yang tersedia pada sesi.

@@ -13,8 +13,7 @@ description: Arahkan engine web ke aplikasi Anda atau minta runner menjalankanny
 ## Mulai aplikasi Anda
 
 Tetapkan URL aplikasi di `app` pada target. `screen.navigate('/path')`
-diselesaikan terhadap URL itu (tersedia mulai `e2e` 0.27.0 dengan
-`@e2e-dev/web` 0.18.0; rilis sebelumnya memanggil `app.open('/path')`):
+diselesaikan terhadap URL itu:
 
 ```ts title="Target fragment"
 engine: web(),
@@ -153,8 +152,7 @@ export default {
 ```
 
 Password berupa string biasa juga berfungsi, dan disamarkan dengan cara yang
-sama. Sebelum `e2e` 0.27.0 dan `@e2e-dev/web` 0.18.0, `basicAuth` adalah opsi
-`web()`.
+sama.
 
 ## Viewport
 
@@ -260,7 +258,7 @@ periksa dengan `toBeChecked()`, bukan `toBeVisible()`.
 
 `platforms` tidak dapat memilih viewport karena setiap target browser
 berplatform `web`. Sebutkan target di [`targets`](/reference/test#targets),
-baik pada tes maupun `describe`. Tersedia mulai `e2e` 0.27.0:
+baik pada tes maupun `describe`:
 
 ```ts
 test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
@@ -307,9 +305,6 @@ dapat menggunakan clipboard, berikan izin pada target:
 
 ## Bekerja dengan popup atau tab baru
 
-Tersedia mulai `e2e` 0.27.0 dengan `@e2e-dev/web` 0.18.0. Pada versi lama,
-`screen` berpindah ke tab baru.
-
 `screen` adalah tab pertama selama tes. Tab yang dibuka aplikasi menjadi
 screen tersendiri: `context.waitForScreen()` menjalankan langkah yang
 membukanya dan mengembalikan screen tersebut.
@@ -334,8 +329,7 @@ dan `evaluate()`, serta `title()`, `url()`, dan `close()`. Popup berjalan di
 latar belakang; tab tidak berpindah. `context.screens()` mencantumkan tab
 terbuka, dan `context.newScreen(url)` membukanya, kosong bila tanpa URL.
 
-Hanya agent dan fixture `browser` yang sudah deprecated yang bertindak pada tab
-aktif. Di sini tab aktif masih tab pertama. Panggil `checkout.activate()`
+Agent bertindak pada tab aktif. Di sini tab aktif masih tab pertama. Panggil `checkout.activate()`
 sebelum `agent.act` yang harus bekerja di popup. Lihat
 [referensi `context`](/reference/context).
 

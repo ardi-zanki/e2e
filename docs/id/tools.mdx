@@ -71,7 +71,7 @@ field, nilai yang diizinkan, dan contoh, dikirim apa adanya. Lihat
 ## Berikan tool untuk satu panggilan
 
 Untuk menawarkan tool hanya pada satu langkah, berikan tool tersebut di
-`tools` pada pemanggilan `agent.act`. Tersedia mulai `e2e` 0.27.0:
+`tools` pada pemanggilan `agent.act`:
 
 ```ts
 await agent.act('seed the cart with SKU {sku}, then check out', {
@@ -102,8 +102,7 @@ ulang seperti tool terkonfigurasi pada [eksekusi dengan cache](#cached-runs).
 ## Eksekusi yang memakai cache
 
 Langkah yang memanggil tool hanya-baca (`mutates: false`) dapat diputar ulang
-dari [cache](/cache#limits-and-gaps) tanpa memanggil model. Tersedia mulai
-`e2e` 0.27.0. Versi sebelumnya melewati tool hanya-baca saat replay.
+dari [cache](/cache#limits-and-gaps) tanpa memanggil model.
 
 Saat replay, e2e menjalankan tool kembali dengan input yang direkam lalu
 membandingkan hasilnya. Jika hasilnya sama, replay berlanjut, termasuk teks
@@ -176,7 +175,7 @@ Agar tool hanya-baca dapat diputar ulang:
 ## Gunakan service dari tool
 
 Untuk memanggil [service](/services) dari tool, jadikan entri `tools`
-sebuah fungsi. Fitur ini tersedia mulai `e2e` 0.27.0. Fungsi menerima
+sebuah fungsi. Fungsi menerima
 `services` dari konfigurasi Anda dan mengembalikan tool:
 
 ```ts title="e2e.config.ts"

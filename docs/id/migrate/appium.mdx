@@ -210,9 +210,10 @@ itu.
 | `driver.back()`, `driver.hideKeyboard()`, `pressKeyCode` untuk Home | `screen.back()`, `screen.keyboard.dismiss()`, `context.home()` |
 | `mobile: pressButton` dengan `volumeUp` atau `volumeDown`, `pressKeyCode` untuk power atau volume | [`context.pressButton('volume-up')`](/reference/mobile#pressbutton), `'volume-down'`, `'power'`; tidak tersedia di simulator iOS |
 | `driver.lock()`, `driver.unlock()`, `mobile: lock`, `mobile: unlock` | [`context.lock()`](/reference/mobile#lock), [`context.unlock()`](/reference/mobile#unlock); Android 11 atau lebih baru, atau simulator iOS. Untuk `lock(seconds)`, tunggu di antara keduanya |
+| `driver.isLocked()`, `mobile: isLocked` | [`context.isLocked()`](/reference/mobile#islocked); ponsel atau tablet Android, atau simulator iOS |
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`. Fungsi ini membaca layar saat ini: setelah tindakan yang membuka atau menutup keyboard, lakukan polling dengan `expect.poll` |
 | `driver.getPageSource()` | `screen.tree()`, atau `screen.debug()` untuk mencetaknya |
-| `driver.getWindowSize()` | [`context.viewport()`](/reference/mobile#viewport), `{ width, height }` dalam piksel CSS |
+| `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), `{ width, height }` dalam piksel CSS |
 | `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')`, field aman disamarkan |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`, `screen.stopRecording()`, atau `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `context.setPermission('camera', 'grant')`, satu per panggilan, sebelum aplikasi diluncurkan |
@@ -316,7 +317,7 @@ laporan dan penyamaran secret.
 | `bstack:options.local`, `lt:options.tunnel` | Arahkan aplikasi ke backend yang dapat dijangkau perangkat cloud |
 | `appium:appActivity`, `appWaitActivity`, `startActivity()` | `screen.navigate(url)`, atau `client.apps.open` lewat [`unstable_raw`](/reference/mobile#unstable_raw) |
 | `appium:processArguments.env` | Berikan argumen peluncuran dan baca di aplikasi |
-| `appium:language`, `appium:locale`, `mobile: configureLocalization` pada perangkat lokal | Di simulator iOS atau perangkat Android, `context.setLocale('fr-FR')` sebelum aplikasi diluncurkan (mulai `@e2e-dev/mobile` 0.14.0). Di iPhone fisik, `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`. Lihat [Jalankan aplikasi dalam bahasa lain](/mobile#run-the-app-in-another-language) |
+| `appium:language`, `appium:locale`, `mobile: configureLocalization` pada perangkat lokal | Di simulator iOS atau perangkat Android, `context.setLocale('fr-FR')` sebelum aplikasi diluncurkan. Di iPhone fisik, `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`. Lihat [Jalankan aplikasi dalam bahasa lain](/mobile#run-the-app-in-another-language) |
 | `appium:disableWindowAnimation`, `reduceMotion` | Di Android, `client.settings.update` lewat [`unstable_raw`](/reference/mobile#unstable_raw) |
 
 </Accordion>
@@ -326,7 +327,7 @@ laporan dan penyamaran secret.
 | --- | --- |
 | `.isSelected()` | `toBeSelected` untuk state terpilih |
 | `pressKeyCode(code)` untuk kode selain 66 dan 67, `longPressKeyCode()`, `mobile: pressKey` untuk tombol lain, seperti Tab, DPAD, atau SEARCH | `.press()` menerima `Enter`, `Space`, `Backspace`, atau satu karakter. Di TV, `context.pressRemote()` mengirim D-pad |
-| `driver.getWindowRect()`, `mobile: deviceInfo` | `context.viewport()` hanya mengembalikan ukuran. Posisi jendela dan informasi perangkat lengkap tidak punya padanan |
+| `driver.getWindowRect()`, `mobile: deviceInfo` | `screen.viewport()` hanya mengembalikan ukuran. Posisi jendela dan informasi perangkat lengkap tidak punya padanan |
 | `mobile: selectPickerWheelValue`, picker tanggal dan waktu, nilai slider | Geser roda dan baca `.inputValue()`, atau gunakan tujuan `agent.act` |
 | `mobile: pinchOpenGesture`, `mobile: pinch`, `mobile: dragGesture` ke koordinat, `mobile: dragFromToForDuration` | `client.interactions.pinch` atau `.drag` lewat [`unstable_raw`](/reference/mobile#unstable_raw) |
 

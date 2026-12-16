@@ -117,7 +117,7 @@ await app.open({ permissions: { camera: 'deny' } });
 `context.setLocale` menetapkan bahasa dan wilayah perangkat pada simulator iOS
 atau perangkat Android, lalu e2e memulihkan pengaturan lama setelah tes
 berakhir. Panggil sebelum `app.open()` karena aplikasi iOS membaca locale saat
-diluncurkan. Tersedia mulai `@e2e-dev/mobile` 0.14.0.
+diluncurkan.
 
 ```ts
 test('opens Settings in French', async ({ app, screen, context }) => {
@@ -183,8 +183,7 @@ export default {
 
 `screen` memetakan kontrol native ke role umum seperti `button`, `textbox`,
 `listitem`, dan `switch`. Gunakan `getByTestId` untuk identifier elemen native, dan `screen.locator()`
-untuk selector agent-device (mulai `@e2e-dev/mobile` 0.14.0; rilis sebelumnya
-memakai `device.locator()`).
+untuk selector agent-device.
 
 ```ts
 import { test } from '@e2e-dev/mobile';
@@ -628,7 +627,7 @@ kontrol tersebut gagal dengan pesan dari agent-device.
   `context.setLocation`, `context.clearLocation`, `context.setAppearance`,
   `context.setLocale`, method biometrik, dan `context.clearKeychain`. Hal yang
   sama berlaku untuk `context.clipboard`, `context.setClipboard`,
-  `context.fold`, `context.lock`, dan `context.unlock`.
+  `context.fold`, `context.lock`, `context.unlock`, dan `context.isLocked`.
 - Untuk memulai dari awal di iPhone, instal ulang dengan
   `app.install(path, { reinstall: true })`. Tetapkan `app.bundleId` atau
   opsi `app` agar agent-device mengetahui aplikasi yang harus dihapus.
@@ -676,8 +675,7 @@ mobile({
 - Cache replay menggunakan `app.bundleId` sebagai key, sehingga rekaman lokal
   dapat diputar ulang di perangkat cloud.
 - Perangkat sewaan menjalani pemanasan secara paralel sebelum waktu tes
-  mulai dihitung. Tersedia mulai `@e2e-dev/mobile` 0.14.0. Rilis sebelumnya
-  memanaskan satu perangkat pada satu waktu.
+  mulai dihitung.
 
 <Accordion title="Kontrak DeviceProvider">
 ```ts
@@ -720,9 +718,10 @@ terhubung ke reporter.
 - Untuk menginstal `appPath` milik request melalui daemon lease, kembalikan
   `installLeasedApp(request, lease)` dari `@e2e-dev/mobile/lease`.
 
-**`release`** berjalan setelah worker terakhir berhenti, dalam batas
-`cleanupTimeout`, untuk semua jalur keluar: kegagalan, interupsi, atau error
-dari `prepare`. Method ini menerima objek yang dikembalikan oleh `acquire`,
+**`release`** berjalan dalam batas `cleanupTimeout` setelah worker terakhir
+berhenti atau saat klien khusus dibuang. Method ini juga berjalan saat terjadi
+kegagalan atau interupsi, termasuk ketika `provision()` melempar error. Method
+ini menerima objek yang dikembalikan oleh `acquire`,
 sehingga provider dapat menyimpan field miliknya di sana, dan `context` yang
 membawa `timeoutMs`, sisa anggaran cleanup dalam milidetik saat `release`
 dimulai. Hanya field `DeviceLease` yang diteruskan ke worker. Jika satu slot
@@ -744,14 +743,13 @@ perangkat lokal. Lease tanpa `daemon` terhubung ke daemon lokal (di
 dihilangkan). Worker tidak pernah memulai daemon milik provider: tambahkan
 `agent-device` pada versi engine sebagai dependency dan panggil
 `ensureDaemon(stateDir ? { stateDir } : undefined)` sebelum `acquire`
-mengembalikan nilai, seperti yang dilakukan `agentDeviceLeases()`. Tersedia
-mulai `@e2e-dev/mobile` 0.14.0.
+mengembalikan nilai, seperti yang dilakukan `agentDeviceLeases()`.
 
 **`daemon.baseUrl`** harus https, atau http pada alamat loopback. Worker menolak
 http biasa ke host lain, sehingga token daemon tidak pernah melintasi jaringan
 tanpa enkripsi. Jangkau daemon jarak jauh lewat https, terowongan SSH, atau
 Tailscale Serve, atau tetapkan `AGENT_DEVICE_ALLOW_INSECURE_TRANSPORT=1` untuk
-mengizinkan http biasa. Tersedia mulai `@e2e-dev/mobile` 0.14.0.
+mengizinkan http biasa.
 
 **`record`** bersifat opsional. Saat attempt merekam video, worker memanggilnya
 sebagai pengganti perekaman layar agent-device. Worker dapat berjalan di proses
@@ -761,9 +759,7 @@ lain, jadi `record` hanya menerima field lease, bukan state yang disimpan oleh
 `{ url, mediaType }` untuk rekaman yang disimpan oleh layanan dan ditautkan
 oleh laporan. Kegagalan `record` membuat peluncuran attempt gagal. Jika `stop`
 gagal, method tersebut dicoba sekali lagi saat attempt berakhir. Impor
-`ProviderRecording` dan `ProviderRecordContext` dari `@e2e-dev/mobile`. Tersedia
-mulai `@e2e-dev/mobile` 0.14.0; rilis sebelumnya mengekspornya dari
-`e2e/engine`.
+`ProviderRecording` dan `ProviderRecordContext` dari `@e2e-dev/mobile`.
 </Accordion>
 
 <Accordion title="Contoh: provider untuk API sesi">
@@ -937,9 +933,9 @@ fixture tingkat tes dengan [`auto: true`](/fixtures#run-a-fixture-for-every-test
 untuk menginstalnya sebelum `app.open()`. Panggil `app.install(path)` sekali
 untuk setiap perangkat dan ingat setiap `context.metadata.deviceId` setelah
 instalasi berhasil. Hilangkan path bila target menetapkan
-[`app.appPath`](#point-at-your-app). Tersedia mulai `@e2e-dev/mobile` 0.14.0.
-Rilis sebelumnya melaporkan `ENGINE_FAILURE`, seperti
-[sebagian peluncuran iOS](/reference/mobile#the-app-under-test).
+[`app.appPath`](#point-at-your-app).
+([Sebagian peluncuran iOS](/reference/mobile#the-app-under-test) tetap melaporkan
+`ENGINE_FAILURE`.)
 
 **`app.install()` tidak dapat mendeteksi paket Android.** Jika agent-device tidak dapat membaca manifest APK, tetapkan `app.bundleId`
 secara eksplisit di konfigurasi Anda, atau ekspor `ANDROID_HOME` lalu mulai

@@ -172,7 +172,7 @@ menyeret berdasarkan id ketika kedua titik jatuh pada dua kontrol tercantum
 yang berbeda. `dragAt` lainnya gagal dengan `UNSUPPORTED_CAPABILITY`.
 `swipeAt(from, to)` menggeser di antara kedua titik melalui jenis pointer
 `swipeTo`. Titik awalnya direkam seperti titik `tapAt`, dan replay mempertahankan
-jalur dari sana. `swipeAt` tersedia mulai `e2e` 0.27.0. `hitTest(point)`
+jalur dari sana. `hitTest(point)`
 menemukan kontrol di sebuah titik tanpa bertindak. Engine
 dengan keyboard menambahkan `typeText`, `pressKey`, dan `dismissKeyboard`
 untuk kontrol yang difokuskan. `upload(target, paths)` menerima jalur relatif
@@ -197,7 +197,7 @@ dan `timeout` milik agent. Pada `assert`, `vision` tersedia melalui
 tidak, pemanggilan gagal dengan `UNSUPPORTED_CAPABILITY`. `screenshot` tetap
 melampirkan bukti setelah verdict Anda.
 
-Tool pada pemanggilan `act` (tersedia mulai `e2e` 0.27.0) mengikuti aturan
+Tool pada pemanggilan `act` mengikuti aturan
 yang sama: tool tersedia melalui `ctx.step.tools` hanya jika executor
 mendeklarasikan `tools: true`. Berikan tool kepada model dengan
 `createProjectTools(ctx, ctx.step.tools ?? {})`. Fungsi ini menjalankannya
@@ -213,9 +213,8 @@ milik agent. Jika keduanya tidak dikonfigurasi, pemanggilan diteruskan ke
 yang sudah disamarkan sebagai teks, serta screenshot di `images` jika
 pemanggilan meminta `vision`, lalu memeriksa JSON yang dikembalikan. Tanpa
 `answer`, pemanggilan gagal dengan `MODEL_UNAVAILABLE`. JSON boleh ditulis
-langsung atau di dalam code fence bertanda `json` maupun tanpa tag. Mulai
-e2e 0.27.0, tag `jsonc` juga diterima dan tag boleh memakai kapitalisasi apa
-pun, misalnya `JSON`. Tulis tag langsung setelah tiga backtick tanpa spasi;
+langsung atau di dalam code fence bertanda `json`, `jsonc` (dengan kapitalisasi
+apa pun, misalnya `JSON`), atau tanpa tag. Tulis tag langsung setelah tiga backtick tanpa spasi;
 pembuka ```` ``` json ```` tidak valid, begitu juga jawaban `jsonc` yang
 berisi komentar.
 
@@ -272,8 +271,7 @@ tool yang telah dipangkas jika outputnya tidak mengandung secret.
 Cache merekam tindakan melalui `ctx.actions` (termasuk tool dari
 `createGrammarTools`) dan tool hanya-baca dari `ctx.step.tools` yang diberikan
 melalui `createProjectTools(ctx, ctx.step.tools ?? {})`. Ini juga berlaku bagi
-executor `@e2e-dev/acp`, seperti `claudeCode()` dan `codex()`. Mulai e2e 0.27.0,
-cache hanya memakai nama untuk menentukan apakah pemanggilan tool hanya-baca
+executor `@e2e-dev/acp`, seperti `claudeCode()` dan `codex()`. Cache hanya memakai nama untuk menentukan apakah pemanggilan tool hanya-baca
 dari executor dapat diputar ulang. Jika tool hanya-baca yang dibungkus dengan
 `createProjectTools` memiliki nama sama dengan tool dari pemanggilan
 `agent.act` atau konfigurasi agent, cache merekamnya sebagai pemanggilan tool
@@ -290,39 +288,14 @@ mengganti executor agent tetap mempertahankan entrinya.
 
 ## Mengendalikan halaman sendiri
 
-Pada engine web, `surfaceOf(handle)` dari `@e2e-dev/web` memberikan `Page` dan
-`BrowserContext` milik attempt saat ini. Kedua accessor menghasilkan
-`INVALID_STATE` di luar attempt aktif atau pada handle yang tidak digunakan
-target mana pun. `page()` juga menghasilkan error itu jika tidak ada halaman
-yang terbuka.
+Gunakan `ctx.actions` dalam executor kustom. `ctx`-nya menggambarkan langkah
+agent dan tidak menyediakan halaman Playwright.
 
-```ts
-import type { E2EConfig, StepExecutor } from 'e2e';
-import { web, surfaceOf } from '@e2e-dev/web';
-
-const engine = web();
-const own: StepExecutor = {
-  name: 'own-tools',
-  version: '1',
-  cache: 'off',
-  async runStep(ctx) {
-    const page = surfaceOf(engine)!.page();   // the page screen.navigate() opened
-    await ctx.budgets.runTool({ name: 'click', mutates: true }, () =>
-      page.getByRole('button', { name: 'Save' }).click(),
-    );
-    return { status: 'passed', summary: 'saved' };
-  },
-};
-
-export default {
-  targets: [{ engine, app: { url: 'http://localhost:3000' } }],
-  agents: { default: { executor: own } },
-} satisfies E2EConfig;
-```
-
-Pemanggilan Playwright langsung melewati otorisasi tindakan dan cache replay,
-serta tidak menghasilkan artefak. Batas waktu langkah dan catatan verdict
-tetap berlaku.
+Untuk akses Playwright langsung di dalam tes, teruskan `context` milik tes ke
+[`surfaceOf(context)`](/reference/web#surfaceof). Satu engine dapat melayani
+beberapa context sekaligus, sehingga engine saja tidak cukup untuk menentukan
+halaman yang tepat. Pemanggilan Playwright langsung melewati otorisasi tindakan
+dan replay.
 
 ## Kunci provider
 

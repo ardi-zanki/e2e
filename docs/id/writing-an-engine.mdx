@@ -31,13 +31,12 @@ mengulang query atau menolak beberapa kecocokan.
 
 ## Bentuk sebuah engine
 
-Kembalikan engine dari `defineEngine`. Fungsi ini mempertahankan tipe hasil
-inferensi engine dan memeriksa saat kompilasi bahwa data worker dari
-`prepare()` tahan terhadap JSON. Engine itu sendiri hanya memuat fakta statis
-dan siklus hidup; setiap operasi adalah anggota handle yang dikembalikan
-`worker.open()`, dan apa yang dideklarasikan handle itu menentukan apa yang
-dapat dilakukan target selama handle terbuka. Kontrak v2 tersedia mulai `e2e`
-0.27.0.
+Kembalikan engine dari `defineEngine` untuk mempertahankan tipe hasil
+inferensinya. Runner memeriksa bahwa sumber daya dari `provision()` aman untuk
+JSON sebelum mengirimkannya ke worker. Engine hanya memuat fakta statis dan
+siklus hidup. Setiap operasi adalah anggota handle yang dikembalikan
+`runtime.launch()`, dan apa yang dideklarasikan handle itu menentukan apa yang
+dapat dilakukan target selama handle terbuka.
 
 <Note>
 Impor tipe dan helper hanya dari `@e2e-dev/core/engine`; tidak ada subpath
@@ -67,8 +66,7 @@ export function hyperdrive(options: { device: string }) {
       const device = await connectDevice(options.device, { signal });
       const bundleId = String(app.declared['bundleId']);
       return {
-        // One isolated app instance per test, and one more per context.create().
-        async open({ signal, onEvent }) {
+        async launch({ signal, onEvent }) {
           const session = await device.createSession({ signal });
           session.onLog((text) => onEvent?.({ type: 'console', level: 'info', text }));
           return {
@@ -113,7 +111,7 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 - `version` wajib ada. Laporan mencantumkannya, dan sesi yang tersimpan hanya
   dipulihkan pada versi yang menyimpannya. Cache replay tidak memakainya sebagai
   kunci.
-- Setiap operasi menjadi anggota handle yang dikembalikan `open` dan menerima
+- Setiap operasi menjadi anggota handle yang dikembalikan `launch` dan menerima
   `EngineCall` sebagai argumen terakhir: `signal`, `timeoutMs`, `origin`, dan
   `screenId`. State bersama operasi, seperti sesi aplikasi, disimpan dalam
   closure handle atau pada instance class.
@@ -126,7 +124,7 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
   menerapkan aturan query standar pada pohon semantik.
 - Aplikasi yang diuji adalah `app` milik target, bukan opsi engine.
   `validate` memeriksanya saat konfigurasi dimuat dan runner menambahkan nama
-  target pada error. `prepare` dan `start` menerimanya sebagai `app`, dengan
+  target pada error. `provision` dan `start` menerimanya sebagai `app`, dengan
   field yang diperiksa tersedia di `app.declared`.
 
 ## Capability
@@ -163,7 +161,7 @@ dideklarasikan, lempar `UNSUPPORTED_CAPABILITY`.
 menyelesaikan path relatif terhadap `app.base` (atau link base miliknya) dan
 menegakkan aturan skema URL platform.
 
-Mulai `e2e` 0.27.0, implementasikan `openApp(options, call)` dan
+Implementasikan `openApp(options, call)` dan
 `closeApp(call)` pada handle untuk `app.open()` dan `app.close()`. Biarkan app
 tertutup sampai tes membukanya atau bernavigasi. Bawa app yang sedang berjalan
 ke depan kecuali `options.restart` bernilai true, lalu luncurkan ulang.
@@ -173,24 +171,23 @@ dapat dicoba ulang dengan kode `INVALID_STATE`. Core melaporkan `APP_NOT_OPEN`.
 
 ## Siklus hidup
 
-Engine memiliki tiga tahap: `prepare` sekali per run, `start` sekali per worker,
-dan `open` sekali per handle terisolasi. `start` dan `open` mengembalikan
-sesuatu dengan `dispose`. `prepare` bersifat opsional, dan hasilnya dapat
-memuat `workers` dan `dispose`, masing-masing opsional.
+Hook `provision` yang opsional mereservasi sumber daya. `start` mengembalikan
+`EngineRuntime` yang dapat meluncurkan handle terisolasi. Tutup setiap handle
+saat context-nya ditutup, lalu tutup runtime saat pemiliknya berakhir.
 
 | Hook | Kapan | Gunakan untuk |
 | --- | --- | --- |
-| `prepare(options)` | Sekali per target, di proses runner, pada eksekusi yang memiliki tes untuk dijalankan | Memasang runtime, membangun pool perangkat, atau menyewa sumber daya cloud. Kembalikan satu `WorkerData` per worker, paling banyak `maxWorkers` |
-| `start(options)` | Sekali per proses worker, pemanggilan `launch()`, dan sesi MCP | Menyalakan perangkat atau proses browser. Kembalikan `{ open, dispose }` |
-| `worker.open(options)` | Sekali per attempt, dan sekali lagi untuk setiap `context.create()` | Membuat handle terisolasi dengan storage sendiri, context browser atau instance aplikasi, serta operasinya |
+| `provision(options)` | Sekali per target terjadwal dan untuk setiap peluncuran pada target lain | Memasang runtime, membangun pool perangkat, atau menyewa sumber daya cloud. Untuk reservasi, kembalikan hingga `demand` entri di `resources`. Kembalikan `limit` untuk membatasi berapa runtime yang berjalan sekaligus |
+| `start(options)` | Sekali per runtime | Menyalakan perangkat atau proses browser. Kembalikan `{ launch, dispose }` |
+| `runtime.launch(options)` | Sekali per klien, termasuk context milik tes itu sendiri | Membuat handle terisolasi dengan storage sendiri, context browser atau instance aplikasi, serta operasinya |
 | `handle.flush(call)` | Sebelum runner menangkap bukti kegagalan dan menetapkan verdict | Menunggu handler latar yang masih berjalan, seperti callback dialog |
-| `handle.dispose(options)` | Saat context berakhir | Menutup yang dibuat oleh `open`. Buat idempoten |
-| `worker.dispose(options)` | Saat worker, atau context yang dikembalikan `launch()`, berakhir | Menutup yang diluncurkan `start`. Selama `reuseSignal` belum dibatalkan, pertahankan lease untuk worker pengganti |
-| `dispose(options)` pada hasil `prepare` | Setelah worker terakhir berakhir, pada semua jalur keluar | Melepas sumber daya yang diperoleh `prepare` |
+| `handle.dispose(options)` | Saat context berakhir | Menutup yang dibuat oleh `launch`. Buat idempoten |
+| `runtime.dispose(options)` | Saat pemilik runtime menutupnya | Menutup yang dimulai `start`. Selama `reuseSignal` belum dibatalkan, pertahankan lease untuk worker pengganti |
+| `dispose(options)` pada hasil `provision` | Setelah runtime terakhir yang memakai sumber daya itu ditutup | Melepas sumber daya yang diperoleh `provision` |
 
-`start` setiap worker hanya menerima entri `WorkerData` miliknya sebagai
-`worker`, dan worker pengganti menerima entri yang sama. Entri itu dikirim ke
-proses worker, jadi gunakan data JSON. `prepare` yang gagal di tengah jalan
+Setiap runtime menerima reservasinya sebagai `start({ resource })`, dan worker
+pengganti menerima entri yang sama. Entri itu dikirim ke
+proses worker, jadi gunakan data JSON. `provision` yang gagal di tengah jalan
 melepas apa yang sudah disewanya sebelum melempar error. Hook `beforeAll`
 tidak membuka handle.
 
@@ -199,9 +196,9 @@ melempar error di luar pemanggilan:
 
 | Event | Diberikan ke | Membawa |
 | --- | --- | --- |
-| `{ type: 'notice', message }` | `doctor`, `prepare`, `start`, `open` | Satu baris progres untuk reporter. Jangan sertakan secret |
-| `console`, `pageError`, `network`, `system`, `navigation`, `download`, dan `snapshot` bila `open` menetapkan `traced` | `open` | Apa yang dilakukan aplikasi sendiri |
-| `{ type: 'error', error }` | `open` | Kegagalan yang tidak ditunggu langkah mana pun, seperti handler route yang melempar error atau dialog native yang tidak ditangani. Attempt gagal karena yang pertama |
+| `{ type: 'notice', message }` | `doctor`, `provision`, `start`, `launch` | Satu baris progres untuk reporter. Jangan sertakan secret |
+| `console`, `pageError`, `network`, `system`, `navigation`, `download`, dan `snapshot` bila `launch` menetapkan `traced` | `launch` | Apa yang dilakukan aplikasi sendiri |
+| `{ type: 'error', error }` | `launch` | Kegagalan yang tidak ditunggu langkah mana pun, seperti handler route yang melempar error atau dialog native yang tidak ditangani. Attempt gagal karena yang pertama |
 
 [Siklus hidup di `e2e/engine`](/reference/engine#lifecycle) memuat argumen dan
 anggaran setiap hook.
@@ -272,7 +269,7 @@ ini. Tangani pengisian itu dengan aman, atau lempar
 `UNSUPPORTED_CAPABILITY`. Screenshot setelahnya tetap dikirim ke model, dengan
 [field aman disamarkan](/reference/security#screenshots-after-a-secret-fill).
 
-Ketika `app` target mendeklarasikan `basicAuth`, `open` menerimanya sebagai
+Ketika `app` target mendeklarasikan `basicAuth`, `launch` menerimanya sebagai
 `basicAuth: { username, password }` yang sudah di-resolve. Runner telah
 mendaftarkan kata sandi dan bentuk base64 dari `username:password` untuk
 redaksi, jadi teruskan nilainya ke aplikasi apa adanya. Kontrak tidak memberi
@@ -288,7 +285,7 @@ platform, dan aplikasi, lalu menghapusnya setelah eksekusi. Jangan menyimpan,
 meng-cache, mencatat, atau memasukkannya ke error. `storage.set` harus
 mengganti seluruh state persisten aplikasi, bukan menggabungkannya. Byte yang
 sama mendasari [`context.storage.get()`](/reference/context) dan `set()`, serta
-`launch({ storage })` di [@e2e-dev/core](/core).
+`launch(engine, { storage })` di [@e2e-dev/core](/core).
 
 ## Error
 
@@ -346,19 +343,23 @@ export const test = base.extend<{}, {}, typeof config>();
 
 | Helper | Kegunaan |
 | --- | --- |
-| `expectable(target, matchers)` | Membuat `expect(member)` mengembalikan matcher yang dibuat dengan `step({ kind: 'assertion' })` |
 | `customLocator(screen, expression)` | Mengembalikan `Locator` untuk query kustom, dengan expression `{ kind: 'custom', type, value }` yang diteruskan utuh ke `locate` |
-| `scopeScreen(screen, wrap)` | Mengembalikan `ScreenScope` yang menjalankan setiap query di dalam suatu scope, seperti WebView, dengan membungkusnya dalam expression kustom |
+| `scopeScreen(screen, wrap)` | Mengembalikan query `getBy*` (`ScreenQueries`) yang masing-masing berjalan di dalam suatu scope, seperti WebView, dengan membungkusnya dalam expression kustom |
 
-Hanya `navigate` dan `back` yang boleh menggantikan anggota inti. `agentTools`
+Implementasikan `navigate` dan `back` pada handle sesi. Ekstensi screen tidak
+dapat menggantikan anggota inti. `agentTools`
 adalah record nilai `defineTool` berdasarkan nama yang dipanggil model. Engine
-dengan tombol sendiri mengembalikan hook `keyboard(core, info, step)` yang
+dengan tombol sendiri mengembalikan hook `keyboard(core, step)` yang
 membangun `screen.keyboard` setiap layar, seperti milik core dengan `isShown`
 di sampingnya, atau milik browser yang menerima setiap nama tombol. Tambahkan
-anggota app, seperti `install` milik perangkat, melalui `app`. Beri tipe opsi
-peluncuran kustom melalui parameter `AppType` pada `EngineExtension` dan
-validasi di `openApp`. Lihat
-[`extend` di `e2e/engine`](/reference/engine#extensions).
+anggota app, seperti `install` milik perangkat, melalui `app`. Validasi opsi
+untuk `app.open()` di `openApp`.
+
+Untuk berbagi tipe antara `launch()` dan runner, perluas `ContextBase` dengan
+app, screen, metadata, dan method yang diekspos engine Anda. Teruskan
+`EngineExtensionOf<YourContext>` ke `defineEngine` sebagai argumen tipe ketiga.
+Runner menurunkan fixture-nya dari context itu.
+Lihat [`extend` di `e2e/engine`](/reference/engine#extensions).
 
 ## Tab, jendela, dan pengguna kedua
 
@@ -373,10 +374,17 @@ nilai `FIRST_SCREEN`. Baca atau lakukan tindakan pada layar tersebut tanpa
 mengaktifkannya. Jika `screenId` tidak diberikan, pemanggilan menggunakan
 layar yang sedang fokus, sama seperti pemanggilan agent.
 
-`context.create()` memanggil `worker.open()` lagi pada worker yang sama,
-sehingga setiap handle harus terisolasi dari handle lain yang dibuka worker
-tersebut. Jika tidak ada ruang untuk handle tambahan, lempar
-`UNSUPPORTED_CAPABILITY` dari `open`. Lihat [Layar di `e2e/engine`](/reference/engine#screens).
+Kembalikan `{ screens, primaryId, activeId }` dari `list`. Hilangkan `primaryId`
+jika jendela utama sudah ditutup dan popup masih ada. Langkah dari `screen` atau
+`keyboard` sudah menerima `call.screenId` yang tepat. Resolve `FIRST_SCREEN`
+pada setiap pemanggilan karena memulai ulang app dapat menggantinya.
+
+[Fixture `launch`](/reference/context#launch) memanggil `runtime.launch()` lagi
+pada target yang sama. Target yang berbeda mendapat runtime sendiri. Terapkan
+`overrides` hanya pada handle baru. Lempar `UNSUPPORTED_CAPABILITY` jika
+runtime tidak punya ruang untuk klien lain. Untuk pool perangkat, kembalikan
+`reservedResources` dari [`provision`](/reference/engine#provision) agar target
+lain dapat melewati perangkat yang sudah ditetapkan untuk worker.
 
 ## Kirim paket tool
 

@@ -186,9 +186,6 @@ mencantumkan setiap anggota beserta parameter, nilai bawaan, dan error-nya.
 
 ## Bekerja dengan beberapa jendela
 
-Tersedia mulai `e2e` 0.27.0 dengan `@e2e-dev/desktop` 0.2.0; versi sebelumnya
-membaca jendela aktif melalui `screen`.
-
 Setiap jendela adalah screen milik tes [`context`](/reference/context).
 `screen` adalah jendela pertama aplikasi untuk seluruh tes, beserta sheet dan
 menu yang terbuka. `context.waitForScreen()` menjalankan langkah yang membuka
@@ -219,8 +216,6 @@ sedang fokus. Lihat
 untuk detailnya.
 
 ## Uji aplikasi menu bar
-
-Tersedia mulai `@e2e-dev/desktop` 0.2.0.
 
 Di macOS, `screen` membaca status item aplikasi di sisi kanan menu bar,
 beserta jendela aktif. Setiap item adalah `menuitem` di dalam `menubar`.
