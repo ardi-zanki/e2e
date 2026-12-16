@@ -194,11 +194,17 @@ describe('LocatorEngine read retry contract', () => {
     expect(calls).toMatchObject({ resolve: 3, nodes: 1 });
   });
 
+  it('gives the first read of a judged wait 10 s past the deadline, and an action\'s resolve only the deadline', () => {
+    const { engine } = makeEngine({}, { actionTimeout: 1_000 });
+    const deadline = engine.deadline();
+    expect(engine.reads(deadline).timeoutMs()).toBe(1_000);
+    expect(engine.judgedReads(deadline).timeoutMs()).toBe(11_000);
+  });
+
   it('reads zero matches again at 20 and 50 ms, then every poll tick from the start', async () => {
     const { engine, resolveTimeouts } = makeEngine({ resolve: [() => [], () => [], () => [], () => [], () => [REF]] });
     await engine.resolveExactlyOne(EXPRESSION, engine.deadline());
-    // The first read may run 10 s past the deadline while no read has finished; each read after it, only to the deadline.
-    expect(resolveTimeouts).toEqual([11_000, 980, 950, 900, 800]);
+    expect(resolveTimeouts).toEqual([1_000, 980, 950, 900, 800]);
   });
 
   it('gives zero matches the action timeout, then LOCATOR_NOT_FOUND', async () => {
@@ -297,7 +303,7 @@ describe('LocatorEngine resolve retry contract', () => {
       resolve: [slowResolve(200, []), slowResolve(200, [REF])] as unknown as Array<() => readonly NodeRef[]>,
     });
     await expect(engine.resolveExactlyOne(EXPRESSION, deadline)).resolves.toBe(REF);
-    expect(resolveTimeouts).toEqual([10_450, 350]);
+    expect(resolveTimeouts).toEqual([450, 350]);
   });
 
   it('ends a wait whose slow last resolve found nothing as LOCATOR_NOT_FOUND, not a timeout', async () => {
@@ -315,7 +321,7 @@ describe('LocatorEngine resolve retry contract', () => {
     const { engine, resolveTimeouts } = makeEngine({ resolve: ['stale', 'stale', () => [REF]] }, { actionTimeout: 1_000 });
     await engine.readAllNow(EXPRESSION, engine.reads(engine.deadline()));
     // Retries read at 20 and 50 ms.
-    expect(resolveTimeouts).toEqual([11_000, 980, 950]);
+    expect(resolveTimeouts).toEqual([1_000, 980, 950]);
   });
 
   it('ends a frame wait the deadline cut off on the missing frame, as LOCATOR_NOT_FOUND', async () => {
@@ -867,7 +873,7 @@ describe('locator failure candidate counts', () => {
     expect(resolved.slice(-3)).toEqual([describeExpression(base), describeExpression(texted), describeExpression(chain)]);
     // The failing resolve polled on the action deadline; the diagnostic resolves
     // arrived after it, each bounded by the 500 ms diagnostic budget.
-    expect(resolveTimeouts[0]).toBe(10_020);
+    expect(resolveTimeouts[0]).toBe(20);
     const diagnostic = resolveTimeouts.slice(-3);
     expect(diagnostic.length).toBe(3);
     for (const timeoutMs of diagnostic) {

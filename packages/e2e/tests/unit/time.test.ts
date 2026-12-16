@@ -4,6 +4,7 @@ import {
   budgetText,
   checkStepTimeout,
   Deadline,
+  FIRST_READ_ALLOWANCE_MS,
   MAX_TIMER_MS,
   stepTimeout,
   POLL_INTERVAL_MS,
@@ -406,11 +407,10 @@ describe('pollCondition', () => {
     });
     await vi.advanceTimersByTimeAsync(1_000);
     await expect(promise).resolves.toBeUndefined();
-    // The first read, with no read finished yet, may run to the window cap; the second to what the cap leaves.
-    expect(timeouts).toEqual([400, 100]);
+    expect(timeouts).toEqual([350, 100]);
   });
 
-  it('lets a wait\'s first read run well past the deadline, up to the window cap, before any read has finished', async () => {
+  it('lets the first read of a window with an allowance run well past the deadline, up to the window cap, before any read has finished', async () => {
     vi.useFakeTimers();
     const cut = new EngineError('OPERATION_TIMEOUT', 'locate timed out', { retryable: false });
     const slowFirst = (cap: Deadline, firstReadMs: number) => {
@@ -418,7 +418,7 @@ describe('pollCondition', () => {
       const timeouts: number[] = [];
       const promise = pollReads({
         deadline,
-        reads: new ReadWindow(deadline, cap),
+        reads: new ReadWindow(deadline, cap, FIRST_READ_ALLOWANCE_MS),
         signal: new AbortController().signal,
         negated: false,
         evaluate: (reads) =>
@@ -451,12 +451,17 @@ describe('pollCondition', () => {
   it('gives only the longest finished read as extra time once a read has finished', async () => {
     vi.useFakeTimers();
     const deadline = new Deadline(100);
-    const reads = new ReadWindow(deadline, new Deadline(60_000));
+    const reads = new ReadWindow(deadline, new Deadline(60_000), FIRST_READ_ALLOWANCE_MS);
     expect(reads.timeoutMs()).toBe(10_100);
     const fast = reads.read(() => sleep(20));
     await vi.advanceTimersByTimeAsync(20);
     await fast;
     expect(reads.timeoutMs()).toBe(100);
+  });
+
+  it('gives a window without an allowance a first read that ends at the deadline', () => {
+    vi.useFakeTimers();
+    expect(new ReadWindow(new Deadline(100), new Deadline(60_000)).timeoutMs()).toBe(100);
   });
 
   it('shares the extra time past the deadline across the reads that run in it', async () => {
