@@ -1047,11 +1047,6 @@ jika direktori:
 Path dibandingkan setelah symlink diselesaikan, termasuk symlink yang
 targetnya belum ada.
 
-<Note>
-Opsi lama `--artifacts <dir>` menghasilkan error dengan menyebutkan opsi
-`--output` penggantinya.
-</Note>
-
 ### artifacts
 
 `artifacts` menentukan lokasi artefak, bukan artefak yang dibuat. `{ store }`
@@ -1786,10 +1781,18 @@ await screen.getByLabel('API key').fill(secrets.get('apiKey'));
 ```
 
 - Nilai ini tidak memiliki accessor teks biasa dan hanya diterima oleh
-  `locator.fill` serta parameter `agent.act`.
-- Runner mengisi field, menyamarkan nilainya dalam setiap observasi, dan
-  menghapusnya dari log, trace, serta laporan.
-- Nama yang tidak dikonfigurasi melempar `SECRET_UNAVAILABLE`.
+  `locator.fill`, parameter `agent.act`, `agent.assert`, dan `agent.waitFor`,
+  serta `app.basicAuth.password`.
+- `locator.fill`, `agent.act`, dan `app.basicAuth` menyelesaikan referensi
+  terhadap `config.secrets` pada run yang aktif, menyamarkan nilainya dalam
+  setiap observasi, dan menghapusnya dari log, trace, serta laporan. Parameter
+  `agent.assert` dan `agent.waitFor` hanya memeriksa bahwa namanya
+  dikonfigurasi; secret di dalamnya tidak pernah diisikan.
+- Nama yang tidak dikonfigurasi (termasuk password sebuah credential, yaitu
+  `credentials.user(name).password`) melempar `SECRET_UNAVAILABLE` saat
+  dipakai dalam langkah tes.
+- Referensi yang diubah menjadi string atau JSON (template literal,
+  `String()`, `+`, `JSON.stringify`) melempar `INVALID_CONFIG`.
 
 #### Secret dalam `app.basicAuth`
 
@@ -1800,14 +1803,17 @@ oleh [`app.basicAuth`](#basicauth).
 app: { url, basicAuth: { username, password: secrets.get('previewPassword') } },
 ```
 
-- Runner menyelesaikan password di host saat context tes dibuka dan
-  meneruskannya ke engine.
-- Nilainya didaftarkan untuk penyamaran beserta bentuk turunannya. String
-  biasa didaftarkan saat konfigurasi dimuat sebagai
-  `<target>.basicAuth.password`. Untuk Basic auth, bentuk turunannya adalah
-  nilai base64 `user:password` pada header `Authorization`.
-- Password tidak dikirim ke halaman. Nilainya disamarkan dari laporan,
-  `screen-at-failure.txt`, halaman trace, dan pesan error engine.
+- Jika tidak ada entri `secrets` dengan nama itu, pemuatan konfigurasi gagal
+  dengan `INVALID_CONFIG`. Password sebuah credential bukan entri `secrets`:
+  deklarasikan nilainya di bawah `secrets`.
+- e2e menyelesaikan nilainya saat context tiap tes dibuka, sehingga provider
+  berjalan lagi setiap kali. Nilainya lalu ikut masuk ke penyamaran attempt.
+  Nilai itu dikirim ke engine, bukan ke halaman, jadi tidak membawa
+  pembatasan screenshot seperti pengisian field.
+- Entri `args` atau nilai `env` dari `app.command` hanya menerima string dan
+  placeholder, sehingga meneruskan referensi `secrets.get()` ke sana
+  melempar `INVALID_CONFIG`. Baca sendiri nilai yang dibutuhkan sebuah
+  string, seperti kunci API aplikasi, dari `process.env`.
 
 ### cache
 
