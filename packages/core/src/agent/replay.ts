@@ -435,15 +435,16 @@ export async function replayTrace(
             break;
           }
           const relocated = await relocate(host, planned.list.descriptor, look);
-          if (relocated.kind === 'found') await host.actions.scrollUntil(planned.text, planned.direction, { id: relocated.id });
+          if (relocated.kind === 'found') {
+            await host.actions.scrollUntil(planned.text, planned.direction, { id: relocated.id });
+            break;
+          }
           // A place counted across containers is no lost main list: searching
           // the whole screen would page whichever list is there now.
-          else if (
-            (relocated.failure === 'target-ambiguous' && (relocated.twinLeft === true || relocated.crossContainer === true)) ||
-            (planned.list.spans ?? 0) < MAIN_LIST_SHARE
-          )
-            return stop(relocated.failure);
-          else await host.actions.scrollUntil(planned.text, planned.direction);
+          const refused =
+            relocated.failure === 'target-ambiguous' && (relocated.twinLeft === true || relocated.crossContainer === true);
+          if (refused || (planned.list.spans ?? 0) < MAIN_LIST_SHARE) return stop(relocated.failure);
+          await host.actions.scrollUntil(planned.text, planned.direction);
           break;
         }
         case 'drag': {
