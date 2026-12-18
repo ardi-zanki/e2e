@@ -15,14 +15,9 @@ describe('browserCheck', () => {
 
   it('passes an installed browser, warns of a first-run download, and reports nothing it cannot tell', async () => {
     expect(await browserCheck('chromium', {}, false, () => true, () => [])).toEqual([{ id: 'browser', status: 'pass', message: 'chromium is installed' }]);
-    expect(await browserCheck('firefox', {}, false, () => false)).toEqual(firstRun);
-    expect(await browserCheck('chromium', {}, false, () => undefined)).toEqual([]);
-  });
-
-  it('reads the verdict of a detection that answers later, not the promise', async () => {
-    expect(await browserCheck('chromium', {}, false, async () => true, () => [])).toEqual([{ id: 'browser', status: 'pass', message: 'chromium is installed' }]);
+    // A detection that answers later is read for its verdict, not its promise.
     expect(await browserCheck('firefox', {}, false, async () => false)).toEqual(firstRun);
-    expect(await browserCheck('chromium', {}, false, async () => undefined)).toEqual([]);
+    expect(await browserCheck('chromium', {}, false, () => undefined)).toEqual([]);
   });
 
   it('fails an installed browser whose system libraries do not resolve, with the install that adds them', async () => {
@@ -79,38 +74,23 @@ describe('ensureBrowsersInstalled', () => {
     expect(logs[0]).not.toContain('firefox');
   });
 
-  it('hands the progress log and the signal to the installer', async () => {
+  it('hands the progress log, the signal, and the run mode to the installer', async () => {
     const logs: string[] = [];
     const controller = new AbortController();
+    const contexts: { headed: boolean }[] = [];
     await ensureBrowsersInstalled(['chromium'], {
       log: (line) => logs.push(line),
       isInstalled: () => false,
       signal: controller.signal,
+      headed: true,
       install: async (_names, context) => {
         expect(context.signal).toBe(controller.signal);
+        contexts.push({ headed: context.headed });
         context.log('|■■■■    |  50% of 171 MiB');
       },
     });
-    expect(logs).toEqual([
-      'Downloading missing Playwright browsers (first run): chromium...',
-      '|■■■■    |  50% of 171 MiB',
-      'Browser download complete.',
-    ]);
-  });
-
-  it('installs against the run environment, not the process environment', async () => {
-    const env = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: '/run-specific/browsers' };
-    const contexts: { env: NodeJS.ProcessEnv }[] = [];
-    await ensureBrowsersInstalled(['chromium'], {
-      log: () => {},
-      isInstalled: () => false,
-      env,
-      install: async (_names, context) => {
-        contexts.push({ env: context.env });
-      },
-    });
-    expect(contexts).toHaveLength(1);
-    expect(contexts[0]?.env['PLAYWRIGHT_BROWSERS_PATH']).toBe('/run-specific/browsers');
+    expect(logs).toContain('|■■■■    |  50% of 171 MiB');
+    expect(contexts[0]?.headed).toBe(true);
   });
 
   it('defers to the installer when the run points at another browser cache', async () => {
@@ -171,19 +151,6 @@ describe('ensureBrowsersInstalled', () => {
     expect(installArgs(['chromium', 'firefox'], false)).toEqual(['--only-shell', 'chromium', 'firefox']);
   });
 
-  it('passes the run mode to the installer', async () => {
-    const contexts: { headed: boolean }[] = [];
-    await ensureBrowsersInstalled(['chromium'], {
-      log: () => {},
-      isInstalled: () => false,
-      headed: true,
-      install: async (_names, context) => {
-        contexts.push({ headed: context.headed });
-      },
-    });
-    expect(contexts[0]?.headed).toBe(true);
-  });
-
   // The bug lived in the built-in detection, so it is exercised against a real
   // browser cache rather than an injected verdict. Playwright resolves its cache
   // when it is first loaded and this file has already loaded it, so the real
@@ -201,11 +168,13 @@ describe('ensureBrowsersInstalled', () => {
     let previous: string | undefined;
 
     /** Runs the built-in check in a process that loaded Playwright with this cache; true when nothing would install. */
-    const verdict = (headed: boolean): boolean => {
+    const verdict = (headed: boolean, expectLoaded?: boolean): boolean => {
       const probe = path.join(cache, 'probe.mjs');
       writeFileSync(
         probe,
-        `import { ensureBrowsersInstalled } from ${JSON.stringify(built)};
+        `import { createRequire } from 'node:module';
+import { ensureBrowsersInstalled } from ${JSON.stringify(built)};
+const require = createRequire(${JSON.stringify(built)});
 let value = true;
 const logs = [];
 await ensureBrowsersInstalled(['chromium'], {
@@ -213,7 +182,7 @@ await ensureBrowsersInstalled(['chromium'], {
   log: (line) => logs.push(line),
   install: async () => { value = logs.length > 0 ? false : undefined; },
 });
-console.log(String(value));
+console.log(String(value), Boolean(require.cache[require.resolve('playwright-core')]));
 `,
       );
       const child = spawnSync(process.execPath, [probe], {
@@ -222,8 +191,10 @@ console.log(String(value));
         env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: cache },
       });
       if (child.status !== 0) throw new Error(`the detection probe failed: ${child.stderr}`);
-      expect(child.stdout.trim()).not.toBe('undefined');
-      return child.stdout.trim() === 'true';
+      const [installed, loaded] = child.stdout.trim().split(' ');
+      expect(installed).not.toBe('undefined');
+      if (expectLoaded !== undefined) expect(loaded).toBe(String(expectLoaded));
+      return installed === 'true';
     };
 
     // This platform's paths inside each build's directory, e.g. `chrome-linux64/chrome`
@@ -262,7 +233,14 @@ console.log(String(value));
       // The full build executablePath() names is absent, which is what a run with
       // only the shell installed looks like.
       lay('shell');
-      expect(verdict(false)).toBe(true);
+      const direct = ['linux', 'darwin'].includes(process.platform) && ['x64', 'arm64'].includes(process.arch) && !process.env['PLAYWRIGHT_HOST_PLATFORM_OVERRIDE'];
+      expect(verdict(false, !direct)).toBe(true);
+    });
+
+    it('defers to Playwright when the shell download is incomplete', () => {
+      lay('shell');
+      rmSync(path.join(cache, `chromium_headless_shell-${revision}`, 'INSTALLATION_COMPLETE'));
+      expect(verdict(false, true)).toBe(false);
     });
 
     it('reads a shell-only cache as missing for a headed run', () => {

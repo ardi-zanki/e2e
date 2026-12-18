@@ -1,7 +1,8 @@
 /** Suite realm lifecycle: module re-import, beforeAll/afterAll scope tracking. */
 
+import type { ActiveConfigContext } from '../config/config-identity.ts';
 import { collectFile, inLoadOf } from '../collect/collect-file.ts';
-import { PollScope, runInPollScope } from '@e2e-dev/core/lib/expect/poll-scope';
+import { PollScope, runInPollScope } from '../expect/poll-scope.ts';
 import {
   classifyError,
   E2EError,
@@ -12,7 +13,7 @@ import {
 import { DebugTrace } from '@e2e-dev/core/lib/internal/debug';
 import { titlePathKey } from '@e2e-dev/core/lib/internal/ids';
 import { withTimeout } from '@e2e-dev/core/lib/internal/time';
-import type { AttemptTimeout } from '@e2e-dev/core/lib/run/budget';
+import type { AttemptTimeout } from './attempt-timeout.ts';
 import type { CollectedFile, CollectedTest } from '../collect/collect.ts';
 import {
   groupTitles,
@@ -26,7 +27,7 @@ import {
   type TestHook,
 } from '../collect/registry.ts';
 import type { TestTargetPair } from '../collect/select.ts';
-import type { RunError } from '@e2e-dev/core/lib/run/records';
+import type { RunError } from './records.ts';
 
 /** The test module a realm imports: the project-relative path its results carry, and where it is on disk. */
 export type FileRef = Pick<CollectedFile, 'file' | 'absolutePath'>;
@@ -96,6 +97,7 @@ export interface RealmManagerOptions {
   readonly runErrors: RunError[];
   /** What collection rewrites titles with (`collectModule`), so a realm's tests match the collected ids. */
   readonly redactTitle: (title: string) => string;
+  readonly activeConfig?: ActiveConfigContext | undefined;
   readonly debug?: DebugTrace;
 }
 
@@ -119,7 +121,7 @@ export class RealmManager {
   async create(file: FileRef): Promise<Realm> {
     this.realmCounter += 1;
     const registration = await this.debug.time('realm.import', () =>
-      collectFile(file.absolutePath, `${this.options.targetName}-${this.realmCounter}`, this.options.redactTitle),
+      collectFile(file.absolutePath, `${this.options.targetName}-${this.realmCounter}`, this.options.redactTitle, undefined, this.options.activeConfig),
     );
     return this.adopt(registration, file);
   }

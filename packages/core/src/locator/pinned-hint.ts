@@ -6,8 +6,7 @@
  */
 
 import { FIRST_SCREEN } from '../engine/contract.ts';
-import type { EngineCall } from '../engine/surface.ts';
-import type { TargetSession } from '../engine/surface.ts';
+import { diagnosticCall, type EngineCall, type TargetSession } from '../engine/surface.ts';
 
 /** A title longer than this is left out of the hint's `screens({ title })`: the matcher would not fit a line. */
 const MAX_QUOTED_TITLE = 80;
@@ -23,8 +22,10 @@ export async function pinnedScreenHint(windows: TargetSession['windows'], screen
   if (screen !== FIRST_SCREEN || !windows.addressable) return '';
   let title: string;
   try {
-    const active = (await windows.list(operation())).find((each) => each.focused);
-    if (active === undefined || active.first) return '';
+    const { screens, activeId, primaryId } = await windows.list(diagnosticCall(operation()));
+    if (activeId === primaryId) return '';
+    const active = screens.find((each) => each.id === activeId);
+    if (active === undefined) return '';
     ({ title } = active);
   } catch {
     return '';

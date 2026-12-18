@@ -1,6 +1,6 @@
 /**
  * Trusted input over `Input.*`: a keyboard and a mouse for one page, sharing
- * what `context.keyboard.down` and `context.mouse.down` hold across the
+ * what `screen.keyboard.down` and `screen.mouse.down` hold across the
  * app's windows while keeping a gesture's own chords and presses on its page.
  */
 
@@ -36,7 +36,8 @@ function buttonsMask(buttons: ReadonlySet<MouseButton>): number {
 
 /** `ControlOrMeta` is Meta on macOS and Control elsewhere. */
 function platformKey(key: string): string {
-  return key === 'ControlOrMeta' ? (IS_MAC ? 'Meta' : 'Control') : key;
+  if (key !== 'ControlOrMeta') return key;
+  return IS_MAC ? 'Meta' : 'Control';
 }
 
 /** Whether the keyboard has a key by this name: a key code (`Enter`, `Space`) or a character of the US layout. */
@@ -64,7 +65,7 @@ function modifierOf(code: string): Modifier | undefined {
   return key !== undefined && isModifier(key) ? key : undefined;
 }
 
-/** Keys and mouse buttons `context.keyboard.down` and `context.mouse.down` hold across an app's windows. */
+/** Keys and mouse buttons `screen.keyboard.down` and `screen.mouse.down` hold across an app's windows. */
 export class HeldInput {
   readonly modifiers = new Map<Modifier, Set<InputTarget>>();
   readonly keys = new Map<string, Set<InputTarget>>();

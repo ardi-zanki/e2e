@@ -89,6 +89,12 @@ export type RecordableAction =
 
 /** Where the node sat when it was acted on: its container's key and its place among identical twins. */
 export interface Placement {
+  /**
+   * The container's key whole (`containerText`): describing the action
+   * redacts it with the ledger as it is then, and only then cuts it to the
+   * length `containerKey` gives, so a secret learned after the look is
+   * matched whole.
+   */
   readonly within?: string;
   readonly position?: TracePosition;
   /** Other controls matched the node's fields apart from its test id (`TraceTargetDescriptor.twinsWithoutTestId`). */
@@ -109,6 +115,11 @@ const CONTAINER_ROLES: ReadonlySet<string> = new Set(['row', 'listitem', 'articl
 /** Longest container key kept. */
 const MAX_WITHIN_CHARS = 80;
 
+/** A container key as the trace keeps it and replay compares it: `containerText` cut to its length. */
+export function withinKey(text: string): string {
+  return bound(text, MAX_WITHIN_CHARS);
+}
+
 /**
  * The key of the nearest named container a node sits in, the first text of
  * its row or list item or else the container's own label, when that key says
@@ -128,6 +139,16 @@ export function containerKey(
   nodes: ReadonlyMap<string, RedactedNode>,
   parents: ReadonlyMap<string, string>,
 ): string | undefined {
+  const text = containerText(id, nodes, parents);
+  return text === undefined ? undefined : withinKey(text);
+}
+
+/** `containerKey` before it is cut to length, for the trace to redact whole. */
+export function containerText(
+  id: string,
+  nodes: ReadonlyMap<string, RedactedNode>,
+  parents: ReadonlyMap<string, string>,
+): string | undefined {
   const node = nodes.get(id);
   const own = node === undefined ? '' : squash(node.name ?? node.text ?? '');
   let came = id;
@@ -136,8 +157,8 @@ export function containerKey(
     const container = nodes.get(cursor);
     if (container !== undefined && CONTAINER_ROLES.has(container.role ?? '')) {
       const key = (namedAfterTwinOf(container, nodes.get(came)) ? undefined : firstLeafText(container)) ?? ownLabel(container);
-      const clean = key === undefined ? '' : bound(collapseText(key), MAX_WITHIN_CHARS);
-      return clean === '' || squash(clean) === own ? undefined : clean;
+      const clean = key === undefined ? '' : collapseText(key);
+      return clean === '' || squash(withinKey(clean)) === own ? undefined : clean;
     }
     came = cursor;
     cursor = parents.get(cursor);
@@ -226,6 +247,13 @@ export interface DescribedAction {
   readonly summary: string;
   /** Where a drag was dropped or a swipe ended, described like its target; only a drag or a swipe has one. */
   readonly destination?: TraceTargetDescriptor;
+  /**
+   * A container key the ledger as it is now redacts: a secret learned after
+   * the look was in it. Its twins were counted on the key as the look read
+   * it, and rows the secret told apart now read alike, so replay could take
+   * one row's control for another's: the action cannot replay.
+   */
+  readonly regrouped?: true;
 }
 
 /** How each node action reads, around the node it acted on: `tap button "Save"`, `scroll link "Terms" into view`. */
@@ -279,26 +307,29 @@ export function actionEvent(action: RecordableAction, fields: ActionEventFields)
   return isDetailed(action) ? detailedEvent(action.name, action, fields) : { ...fields, action: action.name };
 }
 
+type ActionEnd = PlacedPoint | (Placement & { readonly node?: RedactedNode });
+
+/** Pair each endpoint with its own placement before describing a node or point action. */
+function actionEnds(action: RecordableAction): { target?: ActionEnd; destination?: ActionEnd } {
+  if (action.name === 'drag') return { target: action, destination: action.destination };
+  if ('from' in action) return { target: action.from, destination: action.to };
+  if ('node' in action || 'point' in action) return { target: action };
+  return {};
+}
+
 /**
  * Describes one committed action for recording and for the live event. Its
  * nodes pass the ledger again as it is now: a secret resolved after the
  * capture (inside the action itself) masks what the capture still shows.
  */
 export function describeAction(action: RecordableAction, redaction: NodeRedaction): DescribedAction {
-  const target =
-    'node' in action
-      ? describePlaced(action.node, action, redaction)
-      : 'point' in action
-        ? describePlaced(action.under, action, redaction)
-        : 'from' in action
-          ? describePlaced(action.from.under, action.from, redaction)
-          : undefined;
-  const destination =
-    action.name === 'drag'
-      ? describePlaced(action.destination.node, action.destination, redaction)
-      : 'to' in action
-        ? describePlaced(action.to.under, action.to, redaction)
-        : undefined;
+  const { target: targetPlace, destination: destinationPlace } = actionEnds(action);
+  const target = describePlaced(targetPlace, redaction);
+  const destination = describePlaced(destinationPlace, redaction);
+  // Compared as replay compares keys: a secret past the cut leaves the key, and so the twins counted on it, as they were.
+  const regrouped = [targetPlace, destinationPlace].some(
+    (place) => place?.within !== undefined && withinKey(redaction.redact(place.within)) !== withinKey(place.within),
+  );
   const where = describeForSummary(target);
   const safe = (value: string) => quote(redaction.redact(sanitizeText(value)));
   const prose = (() => {
@@ -365,22 +396,21 @@ export function describeAction(action: RecordableAction, redaction: NodeRedactio
     target,
     summary: bound(prose, MAX_TRACE_SUMMARY_CHARS),
     ...(destination === undefined ? {} : { destination }),
+    ...(regrouped ? { regrouped } : {}),
   };
 }
 
 /** A node's durable descriptor with the placement it was acted on in; undefined for no node or nothing durable. */
-function describePlaced(
-  node: RedactedNode | undefined,
-  placement: Placement,
-  redaction: NodeRedaction,
-): TraceTargetDescriptor | undefined {
+function describePlaced(placement: ActionEnd | undefined, redaction: NodeRedaction): TraceTargetDescriptor | undefined {
+  if (placement === undefined) return undefined;
+  const node = 'point' in placement ? placement.under : placement.node;
   if (node === undefined) return undefined;
   const { children: _children, ...fields } = node;
   const described = describeTarget(redactNode(fields, redaction));
   if (described === undefined) return undefined;
   return {
     ...described,
-    ...(placement.within === undefined ? {} : { within: bound(redaction.redact(placement.within), MAX_WITHIN_CHARS) }),
+    ...(placement.within === undefined ? {} : { within: withinKey(redaction.redact(placement.within)) }),
     ...(placement.position === undefined ? {} : { position: placement.position }),
     ...(placement.twinsWithoutTestId === undefined ? {} : { twinsWithoutTestId: placement.twinsWithoutTestId }),
     ...(placement.countedOnEarlierLook === undefined ? {} : { countedOnEarlierLook: placement.countedOnEarlierLook }),

@@ -2,7 +2,7 @@
  * The app process the desktop engine launched and alone may quit: its
  * launch, the token that tells it from every other copy of the app, the
  * launch record a later run's sweep reads, and the quit that waits for it to
- * exit. Launches and quits run one at a time (`serially`). What the surface
+ * exit. Launches and quits run one at a time (`lifecycle`). What the surface
  * knows of the app's screen is not kept here: `onGone` tells it the process
  * it read is gone.
  *
@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { EngineError, type EngineCall } from '@e2e-dev/core/engine';
+import { EngineError, OperationQueue, type EngineCall } from '@e2e-dev/core/engine';
 import { abortError, call, DriverFailure, translate, type DesktopDriver, type Envelope, type Launched, type LaunchOptions, type RunningCopy } from './driver.ts';
 import { abandon, alive, APP_FILE, killed, OWNER_FILE, STATE_PREFIX } from './launch-ownership.ts';
 import { handOffClause, secondCopyClause } from './launch-report.ts';
@@ -101,7 +101,7 @@ export class AppProcess {
    */
   private pending: PendingLaunch | undefined;
   /** The launch or quit running now, which the next one waits for. */
-  private lifecycle: Promise<unknown> = Promise.resolve();
+  readonly lifecycle = new OperationQueue();
 
   constructor(private readonly host: AppProcessHost) {}
 
@@ -144,7 +144,7 @@ export class AppProcess {
   /**
    * Launches `target` fresh, once any copy the engine launched before is
    * quit: the process it starts is the engine's from then on, found by the
-   * token in its environment. Callers run it through `serially`.
+   * token in its environment. Callers run it through `lifecycle`.
    */
   async launch(target: LaunchTarget, spec: LaunchSpec, operation: EngineCall): Promise<Launched> {
     const driver = this.host.requireDriver();
@@ -179,7 +179,11 @@ export class AppProcess {
     } catch (cause) {
       // A launch the driver refused started nothing; any other may have started the app, which the next quit looks for.
       if (started !== undefined && !(cause instanceof DriverFailure && cause.notDelivered)) {
-        this.pending = { target: target.label, token, settled: started.then((answer: Envelope<Launched>) => (answer.ok ? answer.data : answer.error.disposition?.delivery === 'not_delivered' ? 'not_started' : undefined), () => undefined) };
+        const settled = started.then((answer: Envelope<Launched>) => {
+          if (answer.ok) return answer.data;
+          return answer.error.disposition?.delivery === 'not_delivered' ? 'not_started' : undefined;
+        }, () => undefined);
+        this.pending = { target: target.label, token, settled };
       }
       throw this.launchFailure(cause, target, spec.arguments.length > 0);
     }
@@ -198,7 +202,7 @@ export class AppProcess {
    * runs, so the caller launches one. Several copies, none in front, are
    * refused: which one the user means cannot be told. No launch record names
    * the copy, so neither a quit nor a later run's sweep ends it. Callers run
-   * it through `serially`.
+   * it through `lifecycle`.
    */
   async attach(target: LaunchTarget, operation: EngineCall): Promise<RunningCopy | undefined> {
     const driver = this.host.requireDriver();
@@ -215,8 +219,8 @@ export class AppProcess {
       throw translate(cause, `look for a running copy of ${target.label}`, false);
     });
     if (copies.length === 0) return undefined;
-    const active = copies.filter((copy) => copy.active);
-    const copy = copies.length === 1 ? copies[0] : active.length === 1 ? active[0] : undefined;
+    const candidates = copies.length === 1 ? copies : copies.filter((copy) => copy.active);
+    const copy = candidates.length === 1 ? candidates[0] : undefined;
     if (copy === undefined) {
       throw new EngineError(
         'INVALID_STATE',
@@ -252,20 +256,9 @@ export class AppProcess {
     await rename(`${file}.partial`, file);
   }
 
-  /**
-   * Runs launches and quits of this surface one at a time: two at once would
-   * each launch a copy into the one process id and launch record the engine
-   * keeps, and the end of the attempt would quit only one of them.
-   */
-  serially<T>(run: () => Promise<T>): Promise<T> {
-    const next = this.lifecycle.then(run, run);
-    this.lifecycle = next.catch(() => undefined);
-    return next;
-  }
-
   /** `quitNow` once no other launch or quit of this surface is running. */
   quit(signal: AbortSignal, timeoutMs: number): Promise<void> {
-    return this.serially(() => this.quitNow(signal, timeoutMs));
+    return this.lifecycle.run(() => this.quitNow(signal, timeoutMs), signal);
   }
 
   /**
@@ -275,10 +268,10 @@ export class AppProcess {
    * quit into a quiet detach.
    */
   quitLaunched(signal: AbortSignal, timeoutMs: number, refusal: () => Error): Promise<void> {
-    return this.serially(async () => {
+    return this.lifecycle.run(async () => {
       if (this.attached) throw refusal();
       await this.quitNow(signal, timeoutMs);
-    });
+    }, signal);
   }
 
   /**
@@ -314,8 +307,8 @@ export class AppProcess {
       }
       const owned = new Set(carriers);
       // The process the launch answered with, while it is still that process: its id may be another's by now.
-      if (settled !== 'timeout' && settled !== undefined && (carriers.includes(settled.pid) || (settled.started !== undefined && this.host.requireDriver().processStarted(settled.pid) === settled.started))) {
-        owned.add(settled.pid);
+      if (settled !== 'timeout' && settled !== undefined && !owned.has(settled.pid) && settled.started !== undefined) {
+        if (this.host.requireDriver().processStarted(settled.pid) === settled.started) owned.add(settled.pid);
       }
       // A launch that answered without a process may have started the app a moment later: look again, within the budget.
       if (owned.size === 0 && settled !== 'timeout') {

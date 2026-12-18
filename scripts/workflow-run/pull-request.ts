@@ -6,22 +6,20 @@
  * public repositories by default.
  *
  * A fork's pull request runs its own copy of those trigger workflows, so
- * their name, conclusion, and artifacts are the fork's to choose. Nothing is
- * read from the triggering run but the head repository, branch, and commit
- * GitHub records for it, and the pull request comes from the API: the open
- * one from that branch whose head is still that commit. A run whose pull
- * request has moved past that commit resolves to nothing, and the run of the
- * newer head settles it.
+ * the workflow name and conclusion only schedule jobs. The resolver matches
+ * the event, head repository, branch, and commit GitHub records against the
+ * open PRs in the API. Once the head moves, the older run finds no PR and
+ * the newer run settles it.
  *
  *   node scripts/workflow-run/pull-request.ts
  *
- * writes `number`, `author`, and `fork` to `GITHUB_OUTPUT`, with an
- * empty `number` when no pull request matches.
+ * writes `number`, `author`, `fork`, and `snapshot` to `GITHUB_OUTPUT`, with
+ * an empty `number` when no PR matches. Triage passes `snapshot` to its
+ * later steps as `TRIAGE_PULL_REQUEST` so they use the same resolved PR.
  */
 
 import { appendFileSync, readFileSync } from 'node:fs';
-
-const API = 'https://api.github.com';
+import { rest } from '../github/client.ts';
 
 export interface PullRequest {
   number: number;
@@ -48,8 +46,11 @@ export function matchPullRequest(run: WorkflowRun, candidates: readonly PullRequ
   return candidates.find(({ head }) => head.sha === run.head_sha && head.repo?.full_name === repo);
 }
 
-/** The open pull request the `workflow_run` event at `GITHUB_EVENT_PATH` was started by, if it is still at that commit. */
+/** The matched PR from the triage step, or the open PR at the head of the triggering run. */
 export async function triggeringPullRequest(): Promise<PullRequest | undefined> {
+  const snapshot = process.env.TRIAGE_PULL_REQUEST;
+  if (snapshot) return JSON.parse(snapshot) as PullRequest;
+
   const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   const eventPath = process.env.GITHUB_EVENT_PATH;
@@ -60,11 +61,7 @@ export async function triggeringPullRequest(): Promise<PullRequest | undefined> 
   const run = (JSON.parse(readFileSync(eventPath, 'utf8')) as { workflow_run: WorkflowRun }).workflow_run;
   if (run.head_repository === null || run.head_branch === null) return undefined;
   const query = new URLSearchParams({ state: 'open', head: `${run.head_repository.owner.login}:${run.head_branch}`, per_page: '100' });
-  const response = await fetch(`${API}/repos/${repo}/pulls?${query}`, {
-    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-  });
-  if (!response.ok) throw new Error(`GET /pulls: ${response.status} ${await response.text()}`);
-  const pr = matchPullRequest(run, (await response.json()) as PullRequest[]);
+  const pr = matchPullRequest(run, (await rest(`/pulls?${query}`)) as PullRequest[]);
   if (pr === undefined) console.log(`no open pull request from ${run.head_repository.full_name}:${run.head_branch} is at ${run.head_sha}`);
   return pr;
 }
@@ -77,5 +74,17 @@ if (import.meta.main) {
   }
   const pr = await triggeringPullRequest();
   const fork = pr !== undefined && pr.head.repo?.full_name !== pr.base.repo.full_name;
-  appendFileSync(output, `number=${pr?.number ?? ''}\nauthor=${pr?.user.login ?? ''}\nfork=${fork}\n`);
+  // The API also returns the PR's title, body, and other fields the next steps
+  // can read live when needed. Pass only the fields used to identify the PR.
+  const snapshot: PullRequest | undefined = pr && {
+    number: pr.number,
+    state: pr.state,
+    draft: pr.draft,
+    created_at: pr.created_at,
+    author_association: pr.author_association,
+    user: { login: pr.user.login, type: pr.user.type },
+    head: { sha: pr.head.sha, repo: pr.head.repo && { full_name: pr.head.repo.full_name } },
+    base: { repo: { full_name: pr.base.repo.full_name } },
+  };
+  appendFileSync(output, `number=${pr?.number ?? ''}\nauthor=${pr?.user.login ?? ''}\nfork=${fork}\nsnapshot=${JSON.stringify(snapshot) ?? ''}\n`);
 }

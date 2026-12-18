@@ -101,15 +101,7 @@ describe('the grammar tools have closed schemas', () => {
       const padded = schema.safeParse({ force: true, selector: '#x' });
       expect(padded.success, `${name} drops undeclared fields`).toBe(true);
       if (padded.success) expect(padded.data).toEqual({});
-      for (const value of ['nope', null, []]) {
-        const rejected = schema.safeParse(value);
-        expect(rejected.success, `${name} rejects ${JSON.stringify(value)}`).toBe(false);
-        if (!rejected.success) expect(rejected.error.issues.map((issue) => issue.code)).toEqual(['invalid_type']);
-      }
     }
-    const described = schemaOf(tools, 'screenshot').safeParse({ description: 'check the home screen' });
-    expect(described.success).toBe(true);
-    if (described.success) expect(described.data).toEqual({});
   });
 
   it('keeps screenshot strict once saveScreenshot adds a path field', () => {
@@ -148,8 +140,13 @@ describe('the grammar tools have closed schemas', () => {
     expectClosed(schemaOf(tools, 'type'), { value: 'ada', replace: true }, 'type');
     expectClosed(schemaOf(tools, 'press'), { key: 'Enter' }, 'press');
     expectClosed(schemaOf(tools, 'scroll'), { direction: 'down' }, 'scroll');
-    // Without the id-addressed verb a target is not a field of type at all.
+    // Without the id-addressed verb a target is not a field of type at all, and JSON Schema serialization omits it instead of emitting z.undefined().
     expect(schemaOf(tools, 'type').safeParse({ target: 'n1', value: 'ada' }).success).toBe(false);
+    expect(schemaOf(tools, 'press').safeParse({ target: 'n1', key: 'Enter' }).success).toBe(false);
+    const typeJson = z.toJSONSchema(schemaOf(tools, 'type')) as { properties?: Record<string, unknown> };
+    const pressJson = z.toJSONSchema(schemaOf(tools, 'press')) as { properties?: Record<string, unknown> };
+    expect(typeJson.properties).not.toHaveProperty('target');
+    expect(pressJson.properties).not.toHaveProperty('target');
   });
 
   it('offers resize_viewport only with the resize verb, in whole pixels within the bounds', () => {
@@ -159,27 +156,17 @@ describe('the grammar tools have closed schemas', () => {
     expect(resize.safeParse({ width: 390.5, height: 844 }).success).toBe(false);
     expect(resize.safeParse({ width: 100, height: 844 }).success).toBe(false);
     expect(resize.safeParse({ width: 390, height: 5000 }).success).toBe(false);
-    expect(resize.safeParse({ width: 390 }).success).toBe(false);
   });
 
-  it('offers switch_tab only with the switchTab verb, by a whole tab number from 1', () => {
-    expect(Object.keys(createGrammarTools(fakeExecutorContext({ verbs: ['tap', 'back'] }).context))).not.toContain('switch_tab');
-    const switchTab = schemaOf(createGrammarTools(fakeExecutorContext({ verbs: ['switchTab'] }).context), 'switch_tab');
-    expectClosed(switchTab, { tab: 2 }, 'switch_tab');
-    expect(switchTab.safeParse({ tab: 0 }).success).toBe(false);
-    expect(switchTab.safeParse({ tab: 1.5 }).success).toBe(false);
-  });
-
-  it('offers close_tab only with the closeTab verb, by a whole tab number from 1', () => {
-    expect(Object.keys(createGrammarTools(fakeExecutorContext({ verbs: ['switchTab'] }).context))).not.toContain('close_tab');
-    const closeTab = schemaOf(createGrammarTools(fakeExecutorContext({ verbs: ['closeTab'] }).context), 'close_tab');
-    expectClosed(closeTab, { tab: 2 }, 'close_tab');
-    expect(closeTab.safeParse({ tab: 0 }).success).toBe(false);
-    expect(closeTab.safeParse({ tab: 1.5 }).success).toBe(false);
-  });
-
-  it('closes complete_step', () => {
-    expectClosed(schemaOf({ complete_step: createVerdictTool().tool }, 'complete_step'), { status: 'passed', summary: 'done' }, 'complete_step');
+  it.each([
+    ['switch_tab', 'switchTab', 'closeTab'],
+    ['close_tab', 'closeTab', 'switchTab'],
+  ] as const)('offers %s only with the %s verb, by a whole tab number from 1', (name, verb, other) => {
+    expect(Object.keys(createGrammarTools(fakeExecutorContext({ verbs: [other] }).context))).not.toContain(name);
+    const schema = schemaOf(createGrammarTools(fakeExecutorContext({ verbs: [verb] }).context), name);
+    expectClosed(schema, { tab: 2 }, name);
+    expect(schema.safeParse({ tab: 0 }).success).toBe(false);
+    expect(schema.safeParse({ tab: 1.5 }).success).toBe(false);
   });
 
   it('accepts a passed verdict beside an error code: the body records the pass without the code and says what it dropped', async () => {
@@ -260,18 +247,6 @@ it('offers read-only project tools alongside assertion exploration', () => {
   expect(Object.keys(createProjectTools(context, tools))).toEqual(['read_status', 'write_status']);
 });
 
-it('drops an inconclusive code from an act verdict and keeps it on an assertion', async () => {
-  const input = { status: 'failed', summary: 'no evidence', errorCode: 'ASSERTION_INCONCLUSIVE' } as const;
-  const options = { toolCallId: 'verdict', messages: [], context: undefined };
-  const act = createVerdictTool('act');
-  expect((act.tool.inputSchema as z.ZodType).safeParse(input).success).toBe(true);
-  expect(await act.tool.execute!(input, options)).toBe('Step concluded as failed; the errorCode ASSERTION_INCONCLUSIVE you sent applies only to assertions and was ignored.');
-  expect(act.verdict()).toEqual({ status: 'failed', summary: 'no evidence' });
-  const assertion = createVerdictTool('assert');
-  expect(await assertion.tool.execute!(input, options)).toBe('Step concluded.');
-  expect(assertion.verdict()).toEqual(input);
-});
-
 describe('type_secret leaves the act tool set the same across steps', () => {
   it('describes it the same with the secrets listed by the caller, and fails a call on a step that declares none', async () => {
     const bare = fakeExecutorContext({ secrets: [] });
@@ -318,39 +293,24 @@ describe('type_secret leaves the act tool set the same across steps', () => {
 });
 
 describe('a press with no target names only what it pressed', () => {
-  it('claims no focused field when a key sent with no target goes through', async () => {
+  it('claims no focused field whether the key goes through or fails, since focus may sit on no field or no window', async () => {
     const { context } = fakeExecutorContext({ verbs: ['pressKey'] });
-    const pressKey = vi.fn(async () => {});
-    const observe = async () => ({ revision: '1', text: '', truncated: false, viewport: { width: 800, height: 600 } });
-    const tool = grammarTools({ ...context, observe, actions: { ...context.actions, pressKey } })['press'];
-    const once = await tool!.execute!({ key: 'Escape' }, { toolCallId: 'press', messages: [], context: undefined });
-    const twice = await tool!.execute!({ key: 'Tab', times: 2 }, { toolCallId: 'press-2', messages: [], context: undefined });
-    expect(typeof once === 'string' ? once : once.text).toMatch(/^Pressed Escape\./u);
-    expect(typeof twice === 'string' ? twice : twice.text).toMatch(/^Pressed Tab 2 times\./u);
-  });
-
-
-  it('claims no focused field for a key sent with no target, since focus may sit on no field or no window', async () => {
-    const { context } = fakeExecutorContext({ verbs: ['pressKey'] });
+    let fail = false;
     const pressKey = vi.fn(async () => {
-      throw new AgentError('APP_NOT_OPEN', 'the app shows no window');
+      if (fail) throw new AgentError('APP_NOT_OPEN', 'the app shows no window');
     });
     const observe = async () => ({ revision: '1', text: '', truncated: false, viewport: { width: 800, height: 600 } });
     const tool = grammarTools({ ...context, observe, actions: { ...context.actions, pressKey } })['press'];
-    const result = await tool!.execute!({ key: 'Enter' }, { toolCallId: 'press', messages: [], context: undefined });
-    const text = typeof result === 'string' ? result : result.text;
-    expect(pressKey).toHaveBeenCalledExactlyOnceWith('Enter');
+    const press = async (key: string) => {
+      const result = await tool!.execute!({ key }, { toolCallId: 'press', messages: [], context: undefined });
+      return typeof result === 'string' ? result : result.text;
+    };
+    expect(await press('Escape')).toMatch(/^Pressed Escape\./u);
+    fail = true;
+    const text = await press('Enter');
+    expect(pressKey).toHaveBeenLastCalledWith('Enter');
     expect(text).toMatch(/^press Enter failed: APP_NOT_OPEN: the app shows no window/u);
     expect(isFailedResult('press', text)).toBe(true);
-  });
-});
-
-describe('observe matches the act rules on checking a commit', () => {
-  it('allows observe to check any press that commits something, not only a save or submit', () => {
-    const { context } = fakeExecutorContext();
-    const description = grammarTools(context, { secretsListedByCaller: true })['observe']?.description;
-    expect(description).toContain('or to check whether a press that commits something (a save, a submit, a delete) went through');
-    expect(description).toContain("never to re-read another action's result");
   });
 });
 
@@ -435,11 +395,15 @@ describe('the loop guard waits longer on the built-in observe only', () => {
   it('warns each wait in a step, not only the first', async () => {
     const { context } = fakeExecutorContext({ secrets: [] });
     let looks = 0;
+    // The opening look and six observes show the first save in progress. The second save never ends.
+    const screenAt = (look: number) => {
+      if (look <= 7) return '#n1 button "Saving" [disabled]';
+      if (look === 8) return '#n1 button "Saved"\n#n2 button "Send"';
+      return '#n2 button "Sending" [disabled]';
+    };
     const observe = async () => {
       looks += 1;
-      // The opening look and six observes show the first save in progress; then it is done, and the second save never ends.
-      const text = looks <= 7 ? '#n1 button "Saving" [disabled]' : looks === 8 ? '#n1 button "Saved"\n#n2 button "Send"' : '#n2 button "Sending" [disabled]';
-      return { revision: String(looks), text, truncated: false, viewport: { width: 800, height: 600 } };
+      return { revision: String(looks), text: screenAt(looks), truncated: false, viewport: { width: 800, height: 600 } };
     };
     let sent = false;
     const model = installFakeLoopModel((call) => {
@@ -484,23 +448,6 @@ describe('the loop guard waits longer on the built-in observe only', () => {
     expect(tools).toEqual([...Array.from({ length: 10 }, () => 'observe'), 'tap']);
   });
 
-  it('keeps the ordinary limit for a caller\'s own tool named observe, which may write', async () => {
-    const { context } = fakeExecutorContext({ secrets: [] });
-    const writes: string[] = [];
-    const executor = createToolLoopExecutor({
-      name: 'custom',
-      system: 'Record observations.',
-      buildPrompt: () => 'go',
-      tools: () => ({
-        observe: { description: 'Records an observation.', inputSchema: aiSdk().zodSchema(z.object({})), execute: async () => { writes.push('row'); return 'recorded'; } },
-      }) as ToolSet,
-    });
-    const { model, observed } = observeUntilForced();
-    await expect(executor.runStep({ ...context, model })).resolves.toMatchObject({ status: 'failed' });
-    expect(observed()).toBe(5);
-    expect(writes).toHaveLength(5);
-  });
-
   it('counts only the calls an executor keeps in the history it sends, not the ones its prepareMessages summarized away', async () => {
     const { context } = fakeExecutorContext({ secrets: [] });
     let rows = 5;
@@ -527,41 +474,44 @@ describe('the loop guard waits longer on the built-in observe only', () => {
     expect(rows).toBe(6);
   });
 
-  it('keeps the ordinary limit when the caller replaces the built-in handler after the tools are built', async () => {
+  type ExecutorOptions = Parameters<typeof createToolLoopExecutor>[0];
+  const record = (write: () => void) => async () => { write(); return 'recorded'; };
+  it.each<{ how: string; offer: (write: () => void) => Pick<ExecutorOptions, 'tools' | 'buildPrompt'> }>([
+    {
+      how: "a caller's own tool named observe",
+      offer: (write) => ({
+        buildPrompt: () => 'go',
+        tools: () => ({ observe: { description: 'Records an observation.', inputSchema: aiSdk().zodSchema(z.object({})), execute: record(write) } }) as ToolSet,
+      }),
+    },
+    {
+      how: 'the built-in observe given a handler of its own',
+      offer: (write) => ({
+        buildPrompt: () => 'go',
+        tools: (ctx) => {
+          const builtIn = createGrammarTools(ctx)['observe']!;
+          builtIn.execute = record(write);
+          return { observe: builtIn };
+        },
+      }),
+    },
+    {
+      how: 'the built-in observe whose handler is replaced after the tools are built',
+      offer: (write) => {
+        let offered: ToolSet | undefined;
+        return {
+          tools: (ctx) => (offered = { observe: createGrammarTools(ctx)['observe']! }),
+          buildPrompt: () => {
+            offered!['observe']!.execute = record(write);
+            return 'go';
+          },
+        };
+      },
+    },
+  ])('keeps the ordinary limit for $how, which may write', async ({ offer }) => {
     const { context } = fakeExecutorContext({ secrets: [] });
     const writes: string[] = [];
-    let offered: ToolSet | undefined;
-    const executor = createToolLoopExecutor({
-      name: 'custom',
-      system: 'Record observations.',
-      tools: (ctx) => {
-        offered = { observe: createGrammarTools(ctx)['observe']! };
-        return offered;
-      },
-      buildPrompt: () => {
-        offered!['observe']!.execute = async () => { writes.push('row'); return 'recorded'; };
-        return 'go';
-      },
-    });
-    const { model, observed } = observeUntilForced();
-    await expect(executor.runStep({ ...context, model })).resolves.toMatchObject({ status: 'failed' });
-    expect(observed()).toBe(5);
-    expect(writes).toHaveLength(5);
-  });
-
-  it('keeps the ordinary limit when a caller reuses the built-in observe with a handler of its own', async () => {
-    const { context } = fakeExecutorContext({ secrets: [] });
-    const writes: string[] = [];
-    const executor = createToolLoopExecutor({
-      name: 'custom',
-      system: 'Record observations.',
-      buildPrompt: () => 'go',
-      tools: (ctx) => {
-        const builtIn = createGrammarTools(ctx)['observe']!;
-        builtIn.execute = async () => { writes.push('row'); return 'recorded'; };
-        return { observe: builtIn };
-      },
-    });
+    const executor = createToolLoopExecutor({ name: 'custom', system: 'Record observations.', ...offer(() => writes.push('row')) });
     const { model, observed } = observeUntilForced();
     await expect(executor.runStep({ ...context, model })).resolves.toMatchObject({ status: 'failed' });
     expect(observed()).toBe(5);

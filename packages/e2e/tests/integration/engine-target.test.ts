@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { defineEngine, type EnginePrepareOptions, type LocatorExpression } from '@e2e-dev/core/lib/engine/index';
+import { defineEngine, type EngineProvisionOptions, type LocatorExpression } from '@e2e-dev/core/lib/engine/index';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
 import type { SemanticNode } from '@e2e-dev/core/lib/engine/surface';
 import { assertValidReport } from '../helpers/report-schema.ts';
@@ -18,21 +18,24 @@ const { run } = (await import(builtRunnerModule)) as typeof import('../../src/ru
 
 const SUITE = `import { test } from 'e2e';
 
-test('agent drives the toy device', async ({ agent }) => {
+test('agent drives the toy device', async ({ app, agent }) => {
+  await app.open();
   await agent.act('increment the counter to 2');
 });
 `;
 
 const SCREEN_SUITE = `import { test, expect } from 'e2e';
 
-test('screen is unavailable on an engine without location', async ({ screen }) => {
+test('screen is unavailable on an engine without location', async ({ app, screen }) => {
+  await app.open();
   await expect(screen.getByRole('button')).toBeVisible();
 });
 `;
 
 const DETERMINISTIC_SUITE = `import { test, expect } from 'e2e';
 
-test('screen and expect drive the toy device over locate', async ({ screen }) => {
+test('screen and expect drive the toy device over locate', async ({ app, screen }) => {
+  await app.open();
   await screen.getByRole('button', { name: 'Increment' }).tap();
   await screen.getByRole('button', { name: 'Increment' }).tap();
   await expect(screen.getByRole('status')).toHaveText('2');
@@ -41,7 +44,8 @@ test('screen and expect drive the toy device over locate', async ({ screen }) =>
 
 const WORKER_LOG_SUITE = `import { test, expect } from 'e2e';
 
-test('the button is there', async ({ screen }) => {
+test('the button is there', async ({ app, screen }) => {
+  await app.open();
   await expect(screen.getByRole('button', { name: 'Go' })).toBeVisible();
 });
 `;
@@ -61,9 +65,10 @@ export default {
     async start(options) {
       options.onEvent({ type: 'notice', message: 'watch live at https://example.test/sessions/abc' });
       return {
-        open: async () => ({
+        launch: async () => ({
           async observe() { return { location: 'app://fake/Home', root: node, viewport: { width: 1280, height: 720 } }; },
           async locate() { return [node]; },
+          openApp: async () => undefined,
           dispose: async () => undefined,
         }),
         dispose: async () => undefined,
@@ -87,16 +92,17 @@ export default {
     name: 'pool-fake',
     version: '1.0.0',
     platform: 'ios',
-    async prepare({ maxWorkers, onEvent }) {
-      onEvent({ type: 'notice', message: 'prepared for ' + maxWorkers + ' workers' });
-      return { workers: Array.from({ length: maxWorkers }, (_, slot) => ({ device: 'sim-' + slot })) };
+    async provision({ demand, onEvent }) {
+      onEvent({ type: 'notice', message: 'prepared for ' + demand + ' workers' });
+      return { resources: Array.from({ length: demand }, (_, slot) => ({ device: 'sim-' + slot })) };
     },
-    async start({ worker, onEvent }) {
-      onEvent({ type: 'notice', message: 'booted ' + JSON.stringify(worker) });
+    async start({ resource, onEvent }) {
+      onEvent({ type: 'notice', message: 'booted ' + JSON.stringify(resource) });
       return {
-        open: async () => ({
+        launch: async () => ({
           async observe() { return { location: 'app://fake/Home', root: node, viewport: { width: 1280, height: 720 } }; },
           async locate() { return [node]; },
+          openApp: async () => undefined,
           dispose: async () => undefined,
         }),
         dispose: async () => undefined,
@@ -111,7 +117,8 @@ export default {
 /** Holds its worker long enough that the other file starts a second one. */
 const SLOW_SUITE = (title: string) => `import { test, expect } from 'e2e';
 
-test('${title}', async ({ screen }) => {
+test('${title}', async ({ app, screen }) => {
+  await app.open();
   await new Promise((resolve) => setTimeout(resolve, 500));
   await expect(screen.getByRole('button', { name: 'Go' })).toBeVisible();
 });
@@ -143,7 +150,7 @@ function toyEngine(
     ...(options.withPrepare === undefined
       ? {}
       : {
-          async prepare(prepareOptions: EnginePrepareOptions) {
+          async provision(prepareOptions: EngineProvisionOptions) {
             lifecycle.push('prepare');
             prepareOptions.onEvent({ type: 'notice', message: `provisioning toy devices for ${prepareOptions.targetName}` });
             if (options.withPrepare === 'fail') throw new Error('toolchain missing');
@@ -152,7 +159,7 @@ function toyEngine(
             await new Promise((resolve) => setTimeout(resolve, 50));
             return {
               // One device per worker: core hands worker n entry n.
-              workers: [{ device: 'sim-a' }, { device: 'sim-b' }],
+              resources: [{ device: 'sim-a' }, { device: 'sim-b' }],
               // Releases what prepare acquired: after the last worker, on every exit path.
               async dispose() {
                 lifecycle.push('prepare.dispose');
@@ -166,11 +173,11 @@ function toyEngine(
         }),
     async start(startOptions) {
       lifecycle.push('start');
-      booted = startOptions.worker?.device;
+      booted = startOptions.resource?.device;
       // A fact that only exists once the worker is up: which device it got.
-      startOptions.onEvent({ type: 'notice', message: `booted ${startOptions.worker?.device ?? 'no device'}` });
+      startOptions.onEvent({ type: 'notice', message: `booted ${startOptions.resource?.device ?? 'no device'}` });
       return {
-        async open() {
+        async launch() {
           lifecycle.push('open');
           return {
             async observe() {
@@ -201,6 +208,9 @@ function toyEngine(
                     );
                   },
                 }),
+            async openApp() {
+              lifecycle.push('restart');
+            },
             async dispose() {
               lifecycle.push('close');
             },
@@ -241,6 +251,37 @@ const tapper: StepExecutor = {
 };
 
 describe('engine targets', () => {
+  it.each([false, true])('flushes twice, reads post-flush facts, and refreshes after user teardown (afterEach: %s)', async (teardown) => {
+    const calls: string[] = [];
+    let flushed = false;
+    const engine = defineEngine({
+      name: 'facts',
+      version: '1.0.0',
+      platform: 'web',
+      start: async () => ({
+        launch: async () => ({
+          async info() { calls.push('info'); return { device: flushed ? 'after-flush' : 'before-flush' }; },
+          async flush() { calls.push('flush'); flushed = true; },
+          async dispose() {},
+        }),
+        async dispose() {},
+      }),
+    });
+    const project = createProject({ 'tests/facts.e2e.ts': `
+      import { test } from 'e2e';
+      ${teardown ? 'test.afterEach(async () => {});' : ''}
+      test('settle', async () => {});
+    ` });
+    try {
+      const outcome = await run({ cwd: project.dir, rawConfig: { targets: [{ engine }] }, quiet: true });
+      expect(outcome.exitCode).toBe(0);
+      expect(calls).toEqual(['info', 'flush', 'info', 'flush', ...(teardown ? ['info'] : [])]);
+      expect(outcome.report.run.results[0]?.attempts[0]?.environment?.['device']).toBe('after-flush');
+    } finally {
+      project.cleanup();
+    }
+  });
+
   it('runs an agent step over the adapter, with lifecycle and honest provenance', async () => {
     const toy = toyEngine();
     const project = createProject({ 'tests/toy.e2e.ts': SUITE });
@@ -257,7 +298,7 @@ describe('engine targets', () => {
       });
       expect(outcome.exitCode).toBe(0);
       expect(toy.current()).toBe(2);
-      expect(toy.lifecycle).toEqual(['start', 'open', 'close', 'dispose']);
+      expect(toy.lifecycle).toEqual(['start', 'open', 'restart', 'close', 'dispose']);
       const reportTarget = outcome.report.run.targets.find((entry) => entry.id === 'toy-sim');
       expect(reportTarget?.engine.name).toBe('toy-device');
       expect(reportTarget?.platform).toBe('ios');
@@ -302,13 +343,13 @@ describe('engine targets', () => {
         quiet: true,
       });
       expect(outcome.exitCode).toBe(0);
-      expect(toy.lifecycle).toEqual(['start', 'open', 'close', 'dispose']);
+      expect(toy.lifecycle).toEqual(['start', 'open', 'restart', 'close', 'dispose']);
     } finally {
       project.cleanup();
     }
   });
 
-  it('prepares an engine once in the runner as a setup step before the plan, narrating through notice events', async () => {
+  it('provisions an engine once in the runner as a setup step before the plan, narrating through notice events', async () => {
     const toy = toyEngine({ withLocate: true, withPrepare: 'ok' });
     const project = createProject({ 'tests/screen.e2e.ts': DETERMINISTIC_SUITE });
     const notices: { target: string; message: string }[] = [];
@@ -347,16 +388,16 @@ describe('engine targets', () => {
         },
       });
       expect(outcome.exitCode).toBe(0);
-      expect(toy.lifecycle).toEqual(['prepare', 'start', 'open', 'close', 'dispose', 'prepare.dispose']);
+      expect(toy.lifecycle).toEqual(['prepare', 'start', 'open', 'restart', 'close', 'dispose', 'prepare.dispose']);
       // The worker's start line arrives as the same event, its target
-      // named by the event, not again in the message.
+      // named by the event and its worker by the message.
       expect(notices).toEqual([
         { target: 'toy-sim', message: 'provisioning toy devices for toy-sim' },
-        // The toy hands over two entries whatever maxWorkers asks, and the run says it uses one.
-        { target: 'toy-sim', message: 'engine toy-device prepared 2 worker entries for at most 1 worker; the run uses the first 1' },
-        { target: 'toy-sim', message: 'booted sim-a' },
+        // The toy hands over two entries whatever demand asks, and the run says it uses one.
+        { target: 'toy-sim', message: 'engine toy-device provisioned 2 resources for a demand of 1. Using the first 1' },
+        { target: 'toy-sim', message: 'worker 0: booted sim-a' },
       ]);
-      expect(sequence.indexOf('notice:booted sim-a')).toBeGreaterThan(sequence.indexOf('collected'));
+      expect(sequence.indexOf('notice:worker 0: booted sim-a')).toBeGreaterThan(sequence.indexOf('collected'));
       // The one worker got the first entry prepare handed over.
       expect(toy.booted()).toBe('sim-a');
       // Collection and provisioning are setup steps between the header and
@@ -396,7 +437,7 @@ describe('engine targets', () => {
     );
     try {
       expect(outcome.exitCode).toBe(0);
-      expect(notices).toEqual([{ target: 'hosted', message: 'watch live at https://example.test/sessions/abc' }]);
+      expect(notices).toEqual([{ target: 'hosted', message: 'worker 0: watch live at https://example.test/sessions/abc' }]);
     } finally {
       project.cleanup();
     }
@@ -419,7 +460,35 @@ describe('engine targets', () => {
     try {
       expect(outcome.exitCode).toBe(0);
       expect(notices[0]).toBe('prepared for 2 workers');
-      expect(notices.slice(1).toSorted()).toEqual(['booted {"device":"sim-0"}', 'booted {"device":"sim-1"}']);
+      // Each worker's start line names its slot, so the two boots tell apart.
+      expect(notices.slice(1).toSorted()).toEqual(['worker 0: booted {"device":"sim-0"}', 'worker 1: booted {"device":"sim-1"}']);
+    } finally {
+      project.cleanup();
+    }
+  });
+
+  it('says once per target that a run-wide video skips an engine that cannot record one, however many workers open on it', async () => {
+    const notices: { target: string; message: string }[] = [];
+    const { outcome, project } = await runProjectWithConfigFile(
+      { 'tests/one.e2e.ts': SLOW_SUITE('first'), 'tests/two.e2e.ts': SLOW_SUITE('second') },
+      {
+        appUrl: '',
+        configSource: PREPARED_WORKERS_CONFIG,
+        runOptions: {
+          video: 'on',
+          onEvent: (event) => {
+            if (event.type === 'notice') notices.push({ target: event.target, message: event.message });
+          },
+        },
+      },
+    );
+    try {
+      expect(outcome.exitCode).toBe(0);
+      // Both workers booted and opened a handle that declares no video.
+      expect(notices.filter(({ message }) => message.includes(': booted '))).toHaveLength(2);
+      expect(notices.filter(({ message }) => message.includes('video'))).toEqual([
+        { target: 'pool', message: 'video records only on targets whose engine can record it; target "pool" (engine pool-fake) records no video' },
+      ]);
     } finally {
       project.cleanup();
     }
@@ -457,7 +526,7 @@ describe('engine targets', () => {
     }
   });
 
-  it('abandons a prepare dispose that outlives the cleanup budget as a cleanup error instead of hanging the run', async () => {
+  it('abandons a reservation close that outlives the cleanup budget as a cleanup error instead of hanging the run', async () => {
     const toy = toyEngine({ withLocate: true, withPrepare: 'hang-dispose' });
     const project = createProject({ 'tests/screen.e2e.ts': DETERMINISTIC_SUITE });
     const errors: { code: string; phase: string | undefined }[] = [];
@@ -477,7 +546,7 @@ describe('engine targets', () => {
       });
       // The tests ran and passed; only the teardown is in error, and the run still reported.
       expect(outcome.results.map((result) => result.status)).toEqual(['passed']);
-      expect(toy.lifecycle).toEqual(['prepare', 'start', 'open', 'close', 'dispose', 'prepare.dispose']);
+      expect(toy.lifecycle).toEqual(['prepare', 'start', 'open', 'restart', 'close', 'dispose', 'prepare.dispose']);
       expect(errors).toEqual([{ code: 'CLEANUP_TIMEOUT', phase: 'cleanup' }]);
     } finally {
       project.cleanup();

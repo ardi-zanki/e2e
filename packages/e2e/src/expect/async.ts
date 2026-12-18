@@ -19,14 +19,9 @@ import { SampleHistory } from '@e2e-dev/core/lib/expect/samples';
 import { attributeOf, denySecureRead, isNodeVisible } from '@e2e-dev/core/lib/locator/engine';
 import { canonicalRole, describeExpression } from '@e2e-dev/core/lib/locator/expression';
 import type { LocatorInternals } from '@e2e-dev/core/lib/locator/screen';
-import type {
-  AsyncExpectation,
-  Role,
-  RoleAlias,
-  ScreenshotOptions,
-  TextMatch,
-  TextMatcherOptions,
-} from '@e2e-dev/core/lib/types';
+import type { Role, RoleAlias, ScreenshotOptions, TextMatch } from '@e2e-dev/core/lib/types';
+import { createClassMatcher } from '@e2e-dev/dom/testing';
+import type { AsyncExpectation, TextMatcherOptions } from '../types/expect.ts';
 import { labelAmbiguous, withMessage } from './heading.ts';
 import { expectScreenshot } from './screenshot.ts';
 
@@ -41,7 +36,7 @@ interface Sample {
   /** How much of `node` is inside the viewport, for a `measuresViewport` matcher. */
   readonly intersection?: ViewportIntersection;
   /**
-   * The ref went stale before it was read or measured. Such a sample is never
+   * The ref went stale before it was measured. Such a sample is never
    * evaluated, negated or not: a node a race superseded is not a gone one.
    */
   readonly stale?: boolean;
@@ -191,49 +186,54 @@ class AsyncExpectationImpl implements AsyncExpectation {
     const { engine } = this.internals.context;
     const api = this.api(spec.name);
     await this.internals.context.steps.run('assertion', api, this.label, async () => {
+      if (spec.name === 'toHaveClass' && !engine.session.domClasses) {
+        throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `${api} requires a target that exposes DOM classes`);
+      }
       const deadline = engine.deadline(timeout ?? engine.assertionTimeout);
       let lastSample: Sample = { count: 0, node: null, nodes: [] };
       const samples = new SampleHistory('expect', (text) => engine.redact(text));
       await samples.record(engine, () =>
-        pollReads({
-          deadline,
-          reads: engine.reads(deadline),
-          signal: engine.signal,
-          negated: this.negated,
-          evaluate: async (reads) => {
-            const sample = await this.sample(spec, reads).catch((error: unknown) => {
-              throw labelAmbiguous(error, this.message);
-            });
-            lastSample = sample;
-            if (spec.readsWithheld === true) {
-              denySecureRead(sample.node === null ? sample.nodes : [sample.node], this.label);
-            }
-            samples.add(`${observedOf(spec, sample)} (${sample.count} ${sample.count === 1 ? 'match' : 'matches'})`);
-            if (!this.conditionEvaluable(spec, sample)) return undefined;
-            return spec.predicate(sample);
-          },
-          onTimeout: async (cause) => {
-            const expected = `${this.negated ? 'not ' : ''}${spec.describeExpected}`;
-            const observed = observedOf(spec, lastSample);
-            // With nothing matched, the element may be on a screen the app opened since: `screen` stays on the first.
-            const hint = lastSample.count === 0 ? await engine.missHint() : '';
-            return new TestError(
-              'ASSERTION_FAILED',
-              [
-                withMessage(this.message, `${api} failed`),
-                `locator: ${this.label}`,
-                `expected: ${expected}`,
-                `observed: ${observed} (match count ${lastSample.count})`,
-                ...(hint === '' ? [] : [hint]),
-              ].join('\n'),
-              {
-                // The same facts, one per field, for a reporter that lays them out.
-                details: { locator: this.label, expected, observed, matches: lastSample.count },
-                ...(cause === undefined ? {} : { cause }),
-              },
-            );
-          },
-        }),
+        engine.session.verify(engine.operationWithin(deadline), ({ signal }) =>
+          pollReads({
+            deadline,
+            reads: engine.reads(deadline),
+            signal,
+            negated: this.negated,
+            evaluate: async (reads) => {
+              const sample = await this.sample(spec, reads, signal).catch((error: unknown) => {
+                throw labelAmbiguous(error, this.message);
+              });
+              lastSample = sample;
+              if (spec.readsWithheld === true) {
+                denySecureRead(sample.node === null ? sample.nodes : [sample.node], this.label);
+              }
+              samples.add(`${observedOf(spec, sample)} (${sample.count} ${sample.count === 1 ? 'match' : 'matches'})`);
+              if (!this.conditionEvaluable(spec, sample)) return undefined;
+              return spec.predicate(sample);
+            },
+            onTimeout: async (cause) => {
+              const expected = `${this.negated ? 'not ' : ''}${spec.describeExpected}`;
+              const observed = observedOf(spec, lastSample);
+              // With nothing matched, the element may be on a screen the app opened since: `screen` stays on the first.
+              const hint = lastSample.count === 0 ? await engine.missHint() : '';
+              return new TestError(
+                'ASSERTION_FAILED',
+                [
+                  withMessage(this.message, `${api} failed`),
+                  `locator: ${this.label}`,
+                  `expected: ${expected}`,
+                  `observed: ${observed} (match count ${lastSample.count})`,
+                  ...(hint === '' ? [] : [hint]),
+                ].join('\n'),
+                {
+                  // The same facts, one per field, for a reporter that lays them out.
+                  details: { locator: this.label, expected, observed, matches: lastSample.count },
+                  ...(cause === undefined ? {} : { cause }),
+                },
+              );
+            },
+          }),
+        ),
       );
     }, { verifies: true });
   }
@@ -250,23 +250,19 @@ class AsyncExpectationImpl implements AsyncExpectation {
     return spec.evaluableNode?.(sample.node) ?? true;
   }
 
-  private async sample(spec: MatcherSpec, reads: ReadWindow): Promise<Sample> {
+  private async sample(spec: MatcherSpec, reads: ReadWindow, signal: AbortSignal): Promise<Sample> {
     const { engine } = this.internals.context;
     if (spec.measuresViewport === true) {
-      const { node, count, stale, intersection } = await engine.readViewport(this.internals.expression, reads);
+      const { node, count, stale, intersection } = await engine.readViewport(this.internals.expression, reads, signal);
       return { count, node, nodes: [], stale, ...(intersection === undefined ? {} : { intersection }) };
     }
-    if (spec.wholeSet === 'read') {
-      const nodes = await engine.readAllNow(this.internals.expression, reads);
-      return { count: nodes.length, node: null, nodes };
-    }
-    if (spec.wholeSet === true) {
-      const refs = await engine.resolveNow(this.internals.expression, reads);
-      return { count: refs.length, node: null, nodes: [] };
+    if (spec.wholeSet === 'read' || spec.wholeSet === true) {
+      const nodes = await engine.readAllNow(this.internals.expression, reads, signal);
+      return { count: nodes.length, node: null, nodes: spec.wholeSet === 'read' ? nodes : [] };
     }
     const missingFrame = spec.evaluableWithoutNode === true ? 'empty' : 'wait';
-    const { node, count, stale } = await engine.tryRead(this.internals.expression, reads, missingFrame);
-    return { count, node, nodes: [], stale };
+    const { node, count } = await engine.tryRead(this.internals.expression, reads, missingFrame, signal);
+    return { count, node, nodes: [] };
   }
 
   /** A state matcher; its Playwright flag set to `false` expects the opposite state. */
@@ -520,7 +516,7 @@ class AsyncExpectationImpl implements AsyncExpectation {
   ): Promise<void> {
     const hasValue = isTextMatch(valueOrOptions);
     // Presence reads the third argument too when the value is `undefined`, as Playwright does.
-    const bag = hasValue ? options : valueOrOptions === undefined ? options : valueOrOptions;
+    const bag = hasValue || valueOrOptions === undefined ? options : valueOrOptions;
     const ignoreCase = this.readOptions('toHaveAttribute', bag, hasValue ? 'ignoreCase' : undefined);
     const pattern = hasValue ? withIgnoreCase(toTextPattern(valueOrOptions, { exact: true }), ignoreCase) : undefined;
     const comparison: TextComparison = { mode: 'equals', normalize: true, ignoreCase };
@@ -546,6 +542,22 @@ class AsyncExpectationImpl implements AsyncExpectation {
         },
       },
       bag?.timeout,
+    );
+  }
+
+  toHaveClass(expected: TextMatch, options?: { readonly timeout?: number }): Promise<void> {
+    this.readOptions('toHaveClass', options);
+    const matcher = createClassMatcher(expected);
+    return this.poll(
+      {
+        name: 'toHaveClass',
+        readsWithheld: true,
+        predicate: (sample) => sample.node !== null && matcher.evaluate(attributeOf(sample.node, 'class')).matches,
+        describeExpected: matcher.expected,
+        observed: (sample) =>
+          sample.node === null ? 'no node' : matcher.evaluate(attributeOf(sample.node, 'class')).observed,
+      },
+      options?.timeout,
     );
   }
 
@@ -690,7 +702,7 @@ function editState(node: SemanticNode): 'disabled' | 'read-only' | 'editable' | 
 /** What the failure and the poll readings say a sample saw; a stale one saw nothing of the node. */
 function observedOf(spec: MatcherSpec, sample: Sample): string {
   if (sample.stale !== true) return spec.observed(sample);
-  return `a node that went stale before it was ${spec.measuresViewport === true ? 'measured' : 'read'}`;
+  return 'a node that went stale before it was measured';
 }
 
 function observedState(sample: Sample): string {

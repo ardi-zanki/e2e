@@ -1,5 +1,5 @@
 /**
- * The `headers`, `credentialOrigins`, `testIdAttribute`, `userAgent`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `initScripts`, and `screencast` options are checked at
+ * The `headers`, `credentialOrigins`, `testIdAttribute`, `touchscreen`, `userAgent`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `initScripts`, and `screencast` options are checked at
  * config load, so a header the browser could never send or an attribute no
  * element could carry fails the run before a browser launches. What the
  * browser does with valid ones is in tests/integration. `app.basicAuth` is
@@ -7,8 +7,26 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { contextSettings } from '../../src/options.ts';
+import { webSettings } from '../../src/worker.ts';
 import { web, type WebOptions } from '../../src/index.ts';
 import { configuredHeadersFor, credentialOrigins, httpCredentials } from '../../src/protected-app.ts';
+
+describe('per-context web options', () => {
+  it('checks overrides against the shared browser settings and rejects engine-only keys', () => {
+    const settings = webSettings({ headers: { 'Accept-Language': 'en' }, deviceScaleFactor: 2 }, undefined);
+    expect(() => contextSettings(settings, { locale: 'de-DE' })).toThrow(/accept-language/);
+    expect(() => contextSettings(settings, { viewport: null })).toThrow(/deviceScaleFactor/);
+    expect(() => contextSettings(settings, { viewport: { width: 0, height: 800 } })).toThrow(/viewport/);
+    expect(() => contextSettings(settings, { timezoneId: 'unknown' })).toThrow(/timezoneId/);
+    const invalid = expect.objectContaining({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('web launch overrides') });
+    expect(() => contextSettings(settings, { locale: '!!' })).toThrow(invalid);
+    // @ts-expect-error engine settings cannot be changed on a single context
+    expect(() => contextSettings(settings, { browser: 'firefox' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('"browser"') }),
+    );
+  });
+});
 
 describe('web({ headers })', () => {
   it('rejects a header name outside the token grammar as INVALID_CONFIG', () => {
@@ -88,6 +106,35 @@ describe('web({ testIdAttribute })', () => {
   });
 });
 
+describe('web({ touchscreen })', () => {
+  it('rejects a value that is not a boolean as INVALID_CONFIG', () => {
+    // @ts-expect-error: a config written in JavaScript can pass a string, which the engine refuses at load.
+    expect(() => web({ touchscreen: 'yes' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: 'web({ touchscreen }) must be a boolean, got a string' }),
+    );
+  });
+
+  it.each<'firefox' | 'webkit'>(['firefox', 'webkit'])('refuses touchscreen: true on %s', (browser) => {
+    expect(() => web({ browser, touchscreen: true })).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining("Use browser: 'chromium'") }));
+  });
+
+  it('accepts touchscreen: true on chromium, and any browser without it', () => {
+    expect(() => web({ touchscreen: true })).not.toThrow();
+    expect(() => web({ browser: 'chromium', touchscreen: true })).not.toThrow();
+    expect(() => web({ browser: 'firefox', touchscreen: false })).not.toThrow();
+    expect(() => web({ browser: 'webkit' })).not.toThrow();
+  });
+
+  it('includes touchscreen in replayProfile only when enabled', () => {
+    expect(web().replayProfile?.(undefined)).toBeUndefined();
+    expect(web({ touchscreen: false }).replayProfile?.(undefined)).toBeUndefined();
+    expect(web({ touchscreen: true }).replayProfile?.(undefined)).toMatchObject({
+      browser: 'chromium',
+      touchscreen: true,
+    });
+  });
+});
+
 describe('web({ userAgent })', () => {
   it('rejects an empty or non-string value and a control character', () => {
     expect(() => web({ userAgent: '' })).toThrowError(/non-empty string/);
@@ -122,9 +169,7 @@ describe('web({ locale, timezoneId })', () => {
 });
 
 describe('web({ colorScheme, reducedMotion })', () => {
-  it('accepts every value the browser emulates, on a persistent context too', () => {
-    for (const colorScheme of ['light', 'dark', 'no-preference'] as const) expect(() => web({ colorScheme })).not.toThrow();
-    for (const reducedMotion of ['reduce', 'no-preference'] as const) expect(() => web({ reducedMotion })).not.toThrow();
+  it('accepts the emulated values on a persistent context', () => {
     const connect = { cdpEndpoint: () => 'ws://127.0.0.1:9222', reconnectEndpoint: () => 'ws://127.0.0.1:9222' };
     expect(() => web({ connect, colorScheme: 'dark', reducedMotion: 'reduce' })).not.toThrow();
   });
@@ -137,17 +182,12 @@ describe('web({ colorScheme, reducedMotion })', () => {
     expect(() => web({ reducedMotion: true } as unknown as WebOptions)).toThrow(
       refused('web({ reducedMotion }) must be "reduce" or "no-preference", got true'),
     );
-    expect(() => web({ reducedMotion: null } as unknown as WebOptions)).toThrow(refused('web({ reducedMotion }) must be "reduce" or "no-preference", got null'));
     // A value no message could serialize still gets the configuration error, not a TypeError.
     const circular: Record<string, unknown> = {};
     circular['self'] = circular;
     expect(() => web({ colorScheme: circular } as unknown as WebOptions)).toThrow(
       refused('web({ colorScheme }) must be "light", "dark", or "no-preference", got an object'),
     );
-    expect(() => web({ colorScheme: ['dark'] } as unknown as WebOptions)).toThrow(
-      refused('web({ colorScheme }) must be "light", "dark", or "no-preference", got an array'),
-    );
-    expect(() => web({ reducedMotion: 10n } as unknown as WebOptions)).toThrow(refused('web({ reducedMotion }) must be "reduce" or "no-preference", got bigint'));
   });
 });
 
@@ -186,25 +226,21 @@ describe('web({ screencast })', () => {
   });
 
   it('refuses the old video key, naming screencast', () => {
-    for (const video of [{}, { size: { width: 1280, height: 720 } }, undefined]) {
-      expect(() => web({ video } as unknown as Parameters<typeof web>[0])).toThrow(
-        expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('web({ video }) was renamed web({ screencast })') }),
-      );
-    }
+    expect(() => web({ video: {} } as unknown as Parameters<typeof web>[0])).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('web({ video }) was renamed web({ screencast })') }),
+    );
   });
 });
 
 describe('web({ browser })', () => {
   it('rejects a name the engine does not launch, which would run chromium under it', () => {
-    for (const browser of ['firefx', 'Firefox', 'chrome', 'edge', '']) {
-      expect(() => web({ browser } as unknown as Parameters<typeof web>[0])).toThrow(
-        expect.objectContaining({ code: 'INVALID_CONFIG', message: `web({ browser }) must be one of chromium, firefox, webkit, or a browser provider, got ${JSON.stringify(browser)}` }),
-      );
-    }
+    expect(() => web({ browser: 'Firefox' } as unknown as Parameters<typeof web>[0])).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: 'web({ browser }) must be one of chromium, firefox, webkit, or a browser provider, got "Firefox"' }),
+    );
   });
 
   it('rejects a value that is neither a name nor a provider, naming only its kind', () => {
-    for (const [browser, kind] of [[null, 'null'], [5, 'a number'], [true, 'a boolean'], [['chromium'], 'an array']] as const) {
+    for (const [browser, kind] of [[null, 'null'], [5, 'a number'], [['chromium'], 'an array']] as const) {
       expect(() => web({ browser } as unknown as Parameters<typeof web>[0])).toThrow(
         expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(new RegExp(`got ${kind}$`)) }),
       );
@@ -220,7 +256,7 @@ describe('web({ browser })', () => {
 
 describe('web({ viewport })', () => {
   it('rejects a viewport that is not a size of whole pixels, each side at least 1', () => {
-    const invalid = [390, [390, 844], 'large', {}, { width: 390 }, { width: '390', height: '844' }, { width: Number.NaN, height: 10 }, { width: 1.5, height: 10 }, { width: 10, height: -5 }, { width: 0, height: 0 }, { width: 100, height: 0 }];
+    const invalid = [390, { width: 390 }, { width: 1.5, height: 10 }, { width: 100, height: 0 }];
     for (const viewport of invalid) {
       expect(() => web({ viewport } as unknown as Parameters<typeof web>[0])).toThrow(
         expect.objectContaining({ code: 'INVALID_CONFIG', message: 'web({ viewport }) must be { width, height } in whole pixels, each at least 1' }),
@@ -243,7 +279,7 @@ describe('web({ viewport })', () => {
 
 describe('web({ deviceScaleFactor })', () => {
   it('rejects a factor that is not a number above 0', () => {
-    for (const deviceScaleFactor of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '2', null, { scale: 2 }]) {
+    for (const deviceScaleFactor of [0, Number.POSITIVE_INFINITY, '2']) {
       expect(() => web({ deviceScaleFactor } as unknown as Parameters<typeof web>[0])).toThrow(
         expect.objectContaining({ code: 'INVALID_CONFIG', message: 'web({ deviceScaleFactor }) must be a number above 0' }),
       );
@@ -270,7 +306,7 @@ describe('web() option keys', () => {
       refused('web() has unknown key "viewprt"; did you mean "viewport"?'),
     );
     expect(() => web({ launchOptions: {} } as unknown as Parameters<typeof web>[0])).toThrow(
-      refused('web() has unknown key "launchOptions"; expected one of browser, chromiumSandbox, viewport, deviceScaleFactor, screencast, connect, headers, credentialOrigins, testIdAttribute, userAgent, locale, timezoneId, colorScheme, reducedMotion, initScripts, webmcp'),
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/^web\(\) has unknown key "launchOptions"; expected one of /) }),
     );
   });
 

@@ -10,6 +10,13 @@ interface Held {
   readonly answer: () => void;
 }
 
+/** Only layout and screenshot requests need a payload for this recording. */
+function pageReply(method: string): object {
+  if (method === 'Page.getLayoutMetrics') return { cssVisualViewport: { clientWidth: 100, clientHeight: 100 } };
+  if (method === 'Page.captureScreenshot') return { data: 'AAAA' };
+  return {};
+}
+
 /**
  * The part of a page target a recording drives: its DevTools session, which
  * answers every call at once unless the test holds that method, and whether
@@ -17,6 +24,11 @@ interface Held {
  */
 class FakePage {
   recording = false;
+
+  setRecording(active: boolean): void {
+    this.recording = active;
+  }
+
   readonly generation = 0;
   readonly sent: string[] = [];
   listeners = 0;
@@ -25,7 +37,7 @@ class FakePage {
   readonly session = {
     send: (method: string): Promise<unknown> => {
       this.sent.push(method);
-      const answer = method === 'Page.getLayoutMetrics' ? { cssVisualViewport: { clientWidth: 100, clientHeight: 100 } } : method === 'Page.captureScreenshot' ? { data: 'AAAA' } : {};
+      const answer = pageReply(method);
       const held = this.holds.get(method)?.shift();
       if (held === undefined) return Promise.resolve(answer);
       return new Promise((resolve) => {

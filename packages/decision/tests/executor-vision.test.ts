@@ -98,11 +98,28 @@ describe('vision', () => {
   });
   it('judges an assert with vision only on the pixels alone', async () => {
     const { model, requests } = scriptedDecision(() => ({ choice: 'holds' }));
-    const fixture = context({ kind: 'assert', tree: BUTTONS, observation: { pixels: PIXELS }, vision: 'only' });
+    const fixture = context({ kind: 'assert', tree: BUTTONS, observation: { pixels: PIXELS, path: '/checkout?step=2' }, vision: 'only' });
     const verdict = await decisionExecutor({ model, vision: true }).runStep(fixture.ctx);
     expect(verdict).toMatchObject({ status: 'passed' });
-    expect(requests[0]?.state).toMatchObject({ elements: [], page: { text: '' } });
+    expect(requests[0]?.state).toMatchObject({ elements: [], page: { path: '', text: '' } });
     expect(requests[0]?.files.map((file) => file.mediaType)).toEqual(['image/png']);
+    // Neither the request nor the transcript the runner keeps names the location.
+    expect(JSON.stringify(requests[0])).not.toContain('checkout');
+    expect(fixture.transcripts.join('\n')).not.toContain('checkout');
+  });
+  it('sends the location beside the tree for an assert with vision true', async () => {
+    const { model, requests } = scriptedDecision(() => ({ choice: 'holds' }));
+    const fixture = context({ kind: 'assert', tree: BUTTONS, observation: { pixels: PIXELS, path: '/checkout?step=2' }, vision: true });
+    await decisionExecutor({ model, vision: true }).runStep(fixture.ctx);
+    expect(requests[0]?.state).toMatchObject({ page: { path: '/checkout?step=2' } });
+  });
+  it('does not fall back to the tree for a vision-only assert when pixels are withheld', async () => {
+    const { model, requests } = scriptedDecision(() => ({ choice: 'holds' }));
+    const fixture = context({ kind: 'assert', tree: BUTTONS, observation: { pixelsWithheld: 'UNSUPPORTED_CAPABILITY' }, vision: 'only' });
+    await expect(decisionExecutor({ model, vision: true }).runStep(fixture.ctx)).rejects.toMatchObject({ name: 'AgentError', code: 'POLICY_DENIED', message: expect.stringContaining("vision: 'only'") });
+    expect(requests).toEqual([]);
+    // The denied step still hands the runner its (empty) evidence.
+    expect(fixture.transcripts).toEqual(['']);
   });
   it('rejects a non-boolean vision option', () => {
     const { model } = scriptedDecision(() => ({ choice: 'done' }));
@@ -117,9 +134,16 @@ describe('vision details', () => {
       if (id === 'x' || id === 'y') return { choice: '4' };
       return { choice: keys[0] ?? '' };
     }, { supported: ['choice', 'score'] });
-    const text = scriptedOutputs(Array.from({ length: 1 }, () => ({ target: 'the Add key' })));
+    const text = scriptedOutputs([{ target: 'the 3 key on the keypad' }]);
     const fixture = context({ tree: BUTTONS, observation: { pixels: whitePixels() }, model: text.model });
     await decisionExecutor({ model, textModel: text.model, vision: true }).runStep(fixture.ctx);
+    expect(text.prompts).toHaveLength(1);
+    expect(JSON.stringify(text.prompts[0])).toContain('Do the thing');
+    expect(requests[1]?.questions['x']?.instructions).toContain('The control to tap now: the 3 key on the keypad');
+    expect(requests[1]?.state).toMatchObject({ target: 'the 3 key on the keypad' });
+    expect(fixture.turns[0]?.calls[0]).toMatch(/^tap the 3 key on the keypad at \(\d+, \d+\)$/);
+    // Operation, sub-target, three looks, next operation: six model calls recorded.
+    expect(fixture.usage).toHaveLength(6);
     const sent = (index: number) => {
       const png = rgbaOf(requests[index]?.files[0]?.data as Uint8Array);
       return { png, at: (x: number, y: number) => [...png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3)] };
@@ -152,7 +176,7 @@ describe('vision details', () => {
     expect(verdict).toMatchObject({ status: 'passed' });
     expect(requests[0]?.state).toMatchObject({ elements: [], page: { text: '' } });
     const noPixels = context({ kind: 'assert', observation: { treeUnavailable: true }, vision: 'only' });
-    expect(await decisionExecutor({ model, vision: true }).runStep(noPixels.ctx)).toMatchObject({ status: 'failed', errorCode: 'ASSERTION_INCONCLUSIVE' });
+    await expect(decisionExecutor({ model, vision: true }).runStep(noPixels.ctx)).rejects.toMatchObject({ code: 'POLICY_DENIED' });
   });
   it('tells the model where a point tap landed', async () => {
     const { model, requests } = scriptedDecision((id, keys, call) => {
@@ -170,23 +194,6 @@ describe('vision details', () => {
     const state = requests[4]?.state as { recentActions: { note?: string }[] } | undefined;
     expect(state?.recentActions.at(-1)?.note).toBe('landed on listed control n9');
     expect(requests[4]?.questions['operation']?.instructions).toContain('(landed on listed control n9)');
-  });
-  it('lets the text model name the drawn control the point looks locate', async () => {
-    const { model, requests } = scriptedDecision((id, keys, call) => {
-      if (id === 'operation') return { choice: call === 0 ? 'tap_at' : 'blocked' };
-      if (id === 'x' || id === 'y') return { choice: '0' };
-      return { choice: keys[0] ?? '' };
-    }, { supported: ['choice', 'score'] });
-    const text = scriptedOutputs([{ target: 'the 3 key on the keypad' }]);
-    const fixture = context({ tree: BUTTONS, observation: { pixels: whitePixels() }, model: text.model });
-    await decisionExecutor({ model, textModel: text.model, vision: true }).runStep(fixture.ctx);
-    expect(text.prompts).toHaveLength(1);
-    expect(JSON.stringify(text.prompts[0])).toContain('Do the thing');
-    expect(requests[1]?.questions['x']?.instructions).toContain('The control to tap now: the 3 key on the keypad');
-    expect(requests[1]?.state).toMatchObject({ target: 'the 3 key on the keypad' });
-    expect(fixture.turns[0]?.calls[0]).toMatch(/^tap the 3 key on the keypad at \(\d+, \d+\)$/);
-    // Operation, sub-target, three looks, next operation: six model calls recorded.
-    expect(fixture.usage).toHaveLength(6);
   });
   it('replays a landed point for the same control on the same page, and relocates one that missed', async () => {
     /** Two screenshots that differ only inside the tapped region. */
@@ -237,7 +244,10 @@ describe('vision details', () => {
     expect(fixture.actions.tapAt).toHaveBeenCalledTimes(3);
     const noVision = context({ tree: BUTTONS });
     noVision.observe.mockImplementation(fixture.observe.getMockImplementation()!);
-    const { model: plain } = scriptedDecision((id, keys, call) => ({ choice: id === 'operation' ? (call < 9 ? 'tap' : 'blocked') : (keys[0] ?? '') }));
+    const { model: plain } = scriptedDecision((id, keys, call) => {
+      if (id === 'operation') return { choice: call < 9 ? 'tap' : 'blocked' };
+      return { choice: keys[0] ?? '' };
+    });
     expect(await decisionExecutor({ model: plain }).runStep(noVision.ctx)).toMatchObject({ summary: 'Three actions in a row failed or changed nothing on screen.' });
   });
   it('gates a point on the mass around the scored position, not the top level', async () => {

@@ -7,11 +7,11 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BrowserLease, BrowserReleaseContext, BrowserRequest } from '@e2e-dev/web';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { lightpanda } from '../../src/index.ts';
 
 const FAKE_SERVER = `
@@ -33,6 +33,8 @@ setTimeout(() => {
   }).listen(Number(flag('--port')), flag('--host'));
 }, delay);
 process.on('SIGTERM', () => process.exit(0));
+const started = flag('--started');
+if (started) require('node:fs').writeFileSync(started, '');
 `;
 
 let dir: string;
@@ -95,13 +97,11 @@ function runningFakes(): number {
 }
 
 describe('lightpanda()', () => {
-  it('starts a server on a free loopback port, logs it, and stops it on release', async () => {
+  it('starts a server on a free loopback port and stops it on release', async () => {
     const provider = lightpanda({ binary });
-    const req = request();
-    const lease = await provider.acquire(req);
+    const lease = await provider.acquire(request());
     expect(lease.cdpEndpoint).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/$/);
     expect(lease.id).toBe(lease.cdpEndpoint);
-    expect(req.lines).toEqual([`lightpanda 1.1.0-test at ${lease.cdpEndpoint}`]);
     expect(await serverArgs(lease)).toEqual(['serve', '--host', '127.0.0.1', '--port', new URL(lease.cdpEndpoint).port, '--load-resources', 'stylesheet']);
     await provider.release(lease, releaseContext);
     expect(await serverArgs(lease)).toBeUndefined();
@@ -177,8 +177,20 @@ describe('lightpanda()', () => {
   });
 
   it('stops a server that never answers once the startup timeout passes', async () => {
-    const provider = lightpanda({ binary, args: ['--delay', '60000'] });
-    await expect(provider.acquire(request())).rejects.toThrow(/did not answer on http:\/\/127\.0\.0\.1:\d+\/json\/version within 10000ms/);
-    expect(runningFakes()).toBe(0);
+    const started = path.join(dir, 'starting');
+    const controller = new AbortController();
+    const provider = lightpanda({ binary, args: ['--delay', '60000', '--started', started] });
+    const pending = provider.acquire(request({ signal: controller.signal }));
+    try {
+      await Promise.race([expect.poll(() => existsSync(started), { timeout: 5_000 }).toBe(true), pending]);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 10_001);
+      await expect(pending).rejects.toThrow(/did not answer on http:\/\/127\.0\.0\.1:\d+\/json\/version within 10000ms/);
+      expect(runningFakes()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      controller.abort();
+      await pending.catch(() => undefined);
+    }
   }, 20_000);
 });

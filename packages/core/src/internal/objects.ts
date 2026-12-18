@@ -1,4 +1,4 @@
-/** Object helpers shared by the runner and, through `e2e/engine`, by engines. */
+/** Object helpers shared by core and the runner. */
 
 /** Keys that may be `undefined` become optional with `undefined` removed from their type. */
 export type WithoutUndefined<T> = {
@@ -10,6 +10,12 @@ export type WithoutUndefined<T> = {
 /** True for an object that is not an array: the shape options, commands, and parsed JSON documents take. Not exported to engines. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Name an invalid input's type without including its potentially sensitive contents. */
+export function describeType(value: unknown): string {
+  if (value === null) return 'null';
+  return Array.isArray(value) ? 'an array' : typeof value;
 }
 
 /** Rejects arrays at the type level: the copy is a plain object, so an array-typed result would lie. */

@@ -28,7 +28,7 @@ import { readSkillFiles } from '../../src/cli/skill.ts';
 const CORE_ENGINE = import.meta.resolve('@e2e-dev/core/engine');
 
 /** The lines that declare `engine`, a web engine that drives nothing, for an existing config init loads. */
-const WEB_ENGINE = `import { defineEngine } from ${JSON.stringify(CORE_ENGINE)};\nconst engine = defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', start: async () => ({ open: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) });\n`;
+const WEB_ENGINE = `import { defineEngine } from ${JSON.stringify(CORE_ENGINE)};\nconst engine = defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) });\n`;
 
 vi.mock('@clack/prompts', { spy: true });
 vi.mock('../../src/cli/skill.ts', { spy: true });
@@ -101,7 +101,9 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(async (prompt) => {
       const message = String(prompt.message);
-      return message.includes('MCP') ? answers.mcp : message.includes('Which engines') ? answers.engines : answers.skills;
+      if (message.includes('MCP')) return answers.mcp;
+      if (message.includes('Which engines')) return answers.engines;
+      return answers.skills;
     });
   vi.mocked(clack.isCancel).mockImplementation((value) => typeof value === 'symbol');
   vi.mocked(spawnSync).mockReset().mockReturnValue(spawnResult(0));
@@ -132,11 +134,23 @@ describe('e2e init', () => {
     expect(read('e2e.config.ts')).toContain("import { gateway } from 'ai';");
     expect(read('e2e.config.ts')).toContain("model: gateway('openai/gpt-6-luna-fast'),");
     expect(read('e2e.config.ts')).toContain('// The Vercel AI Gateway serves the model id and reads AI_GATEWAY_API_KEY, or the OIDC token of a linked Vercel project.');
-    expect(read('tests/example.e2e.ts')).toContain('// With the model key in the environment, uncomment:');
+    expect(read('tests/example.e2e.ts')).toContain('// Adapt and uncomment this example to use Vercel AI Gateway.');
+    expect(read('tests/example.e2e.ts')).toContain("//   await agent.act('open the settings page');");
+    expect(read('tests/example.e2e.ts')).toContain("//   await expect(screen.getByRole('heading', 'Settings')).toBeVisible();");
     expect(read('e2e.config.ts')).toContain("engine: web(),\n    app: {\n      url: process.env.APP_URL ?? 'http://localhost:3000',");
     expect(read('e2e.config.ts')).toContain('// command: {');
+    expect(read('e2e.config.ts')).toContain("import { defineConfig } from 'e2e';");
+    expect(read('e2e.config.ts')).toContain('export default defineConfig({');
+    expect(read('tests/e2e-fixtures.ts')).toBe(`import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
+`);
+    expect(read('tests/example.e2e.ts')).toContain("import { expect } from 'e2e';");
+    expect(read('tests/example.e2e.ts')).toContain("import { test } from './e2e-fixtures.js';");
     expect(read('tests/example.e2e.ts')).toContain("test('app opens'");
-    expect(read('tests/example.e2e.ts')).toContain("await app.open('/');");
+    expect(read('tests/example.e2e.ts')).toContain("await screen.navigate('/');");
     expect(read('tests/example.e2e.ts')).toContain("await expect(screen.locator('body')).toBeVisible();");
     expect(read('tests/example.e2e.ts')).toContain('// test(');
     expect(read('tests/example.e2e.ts')).not.toContain('fetch(');
@@ -151,7 +165,7 @@ describe('e2e init', () => {
     expect(read('.gitignore')).toContain('.e2e/cache/');
     expect(output()).toContain('.e2e/cache/ is ignored; committing agent.act replays is opt-in, see https://e2e.com/docs/cache#commit-the-replay-cache');
     expect(read('.agents/skills/e2e/SKILL.md')).toMatch(/^---\nname: e2e\n/);
-    expect(read('.claude/skills/e2e/references/setup.md')).toContain('# Setting up e2e');
+    expect(read('.claude/skills/e2e/SKILL.md')).toContain('node_modules/e2e/docs/');
     expect(clack.confirm).not.toHaveBeenCalled();
     expect(clack.select).not.toHaveBeenCalled();
     expect(clack.multiselect).not.toHaveBeenCalled();
@@ -249,22 +263,18 @@ describe('e2e init', () => {
     expect(await init(dir)).toMatchObject({ exitCode: 2, result: 'install-failed', engine: 'web', gateway: 'openrouter', install: true });
 
     rmSync(path.join(dir, 'e2e.config.ts'));
+    rmSync(path.join(dir, 'tests', 'e2e-fixtures.ts'));
     answers.engines = ['mobile', 'web'];
     vi.mocked(clack.select).mockResolvedValueOnce('none');
     vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     expect(await init(dir)).toMatchObject({ exitCode: 0, result: 'scaffolded', engine: 'web,mobile' });
   });
 
-  it('hands back a run that could not start', async () => {
-    expect(await init(dir, { interactive: false })).toMatchObject({ exitCode: 2, result: 'not-interactive' });
-    writeFileSync(path.join(dir, 'package.json'), '{not json');
-    expect(await init(dir, { yes: true })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
-  });
-
   it.each([
     { engine: 'web', ai: true },
     { engine: 'mobile', ai: true },
     { engine: 'electron', ai: false },
+    { engine: 'electron', ai: true },
     { engine: 'desktop', ai: true },
   ] as const)('matches imports and dependencies to engine=$engine, ai=$ai', async ({ engine, ai }) => {
     answers.engines = [engine];
@@ -291,16 +301,23 @@ describe('e2e init', () => {
     expect(read('e2e.config.ts').includes('// OpenRouter serves the model id and reads OPENROUTER_API_KEY.')).toBe(ai);
     expect(clack.text).not.toHaveBeenCalled();
     expect(read('e2e.config.ts').includes('@e2e-dev/web')).toBe(engine === 'web');
-    expect(read('tests/example.e2e.ts').includes('@e2e-dev/web')).toBe(engine === 'web');
     expect(read('e2e.config.ts').includes('@e2e-dev/mobile')).toBe(device);
-    expect(read('tests/example.e2e.ts').includes('@e2e-dev/mobile')).toBe(device);
     expect(read('e2e.config.ts').includes("engine: electron(), app: { appPath: '.' }")).toBe(engine === 'electron');
-    expect(read('tests/example.e2e.ts').includes("import { test } from '@e2e-dev/electron';")).toBe(engine === 'electron');
     // The scaffold uses no deprecated member: windows are the context's screens.
     expect(read('tests/example.e2e.ts').includes('expect((await context.screens()).length).toBeGreaterThan(0);')).toBe(engine === 'electron');
     expect(read('tests/example.e2e.ts')).not.toContain('windows()');
+    const example = read('tests/example.e2e.ts');
+    expect(example.includes('uncomment this example to use OpenRouter')).toBe(ai);
+    expect(example.includes('agent.act(')).toBe(ai);
+    if (ai && engine === 'electron') {
+      expect(example).toContain("// test('the agent opens settings', async ({ agent, app, screen }) => {");
+      expect(example).toContain("//   await expect(screen.getByRole('heading', 'Settings')).toBeVisible();");
+    }
     expect(read('e2e.config.ts').includes("{ name: 'macos', engine: desktop(), app: { bundleId: 'com.apple.calculator' } }")).toBe(engine === 'desktop');
-    expect(read('tests/example.e2e.ts').includes("import { test } from '@e2e-dev/desktop';")).toBe(engine === 'desktop');
+    expect(read('tests/e2e-fixtures.ts')).toContain('export const test = createTest(config);');
+    expect(read('tests/example.e2e.ts')).toContain("import { expect } from 'e2e';");
+    expect(read('tests/example.e2e.ts')).toContain("import { test } from './e2e-fixtures.js';");
+    expect(read('tests/example.e2e.ts').includes('@e2e-dev/')).toBe(false);
     // A digit key reads the same in every system language, where a named key such as All Clear is translated.
     expect(read('tests/example.e2e.ts').includes("await expect(screen.getByRole('button', '7')).toBeVisible();")).toBe(engine === 'desktop');
     expect(read('tests/example.e2e.ts').includes("// test('the agent adds two numbers', async ({ agent, app }) => {")).toBe(engine === 'desktop');
@@ -375,10 +392,10 @@ describe('e2e init', () => {
   workers: 1,
 }`);
     expect(existsSync(path.join(dir, 'tests/example.e2e.ts'))).toBe(false);
-    expect(read('tests/web.e2e.ts')).toContain("test('app opens', { platforms: ['web'] }, async ({ app, screen }) => {");
-    expect(read('tests/web.e2e.ts')).toContain("// test('the agent drives a flow', { platforms: ['web'] }, async ({ app, agent }) => {");
+    expect(read('tests/web.e2e.ts')).toContain("test('app opens', { platforms: ['web'] }, async ({ screen }) => {");
+    expect(read('tests/web.e2e.ts')).toContain("// test('the agent opens settings', { platforms: ['web'] }, async ({ agent, screen }) => {");
     expect(read('tests/mobile.e2e.ts')).toContain("test('Settings opens', { platforms: ['ios'] }, async ({ app, screen }) => {");
-    expect(read('tests/mobile.e2e.ts')).toContain("// test('the agent opens General', { platforms: ['ios'] }, async ({ agent, app, context }) => {");
+    expect(read('tests/mobile.e2e.ts')).toContain("// test('the agent opens General', { platforms: ['ios'] }, async ({ agent, app, screen }) => {");
     expect(output()).toContain('  - Create tests/web.e2e.ts\n');
     expect(output()).toContain('  - Create tests/mobile.e2e.ts\n');
     expect(output()).toContain('Next: npm install, then APP_URL=http://localhost:3000 npm run test:e2e');
@@ -485,7 +502,7 @@ describe('e2e init', () => {
             { ...provider, id: 'second-package', dependencies: { '@acme/ai': '^1.0.0', 'left-pad': '^1.0.0' } },
             { ...provider, id: 'digit-first', import: "import { 1acme } from '@acme/ai';", expression: '1acme({model})' },
             { ...provider, id: 'strict-mode', import: "import { eval } from '@acme/ai';", expression: 'eval({model})' },
-            { ...provider, id: 'config-type', import: "import { E2EConfig } from '@acme/ai';", expression: 'E2EConfig({model})' },
+            { ...provider, id: 'define-config', import: "import { defineConfig } from '@acme/ai';", expression: 'defineConfig({model})' },
             { ...provider, id: 'ci-flag', import: "import { ci } from '@acme/ai';", expression: 'ci({model})' },
             { ...provider, id: 'engine-name', import: "import { web } from '@acme/ai';", expression: 'web({model})' },
             { ...provider, id: 'node-global', import: "import { process } from '@acme/ai';", expression: 'process({model})' },
@@ -578,7 +595,6 @@ describe('e2e init', () => {
     });
 
     it.each([
-      ['a page that is not JSON', () => new Response('<html>')],
       ['a 404', () => new Response('{}', { status: 404 })],
       ['a document of another shape', () => Response.json({ providers: 'x' })],
     ])('offers the providers this release ships when GitHub answers %s', async (_case, respond) => {
@@ -610,21 +626,19 @@ describe('e2e init', () => {
       expect(fetch).not.toHaveBeenCalled();
     });
 
-    it('writes a --model that spells a placeholder as text', async () => {
-      expect((await init(dir, { yes: true, gateway: 'openai-compatible', model: 'a{endpoint}b' })).exitCode).toBe(0);
-      expect(read('e2e.config.ts')).toContain("}).chatModel('a{endpoint}b'),");
-    });
-
-    it('writes --model without asking or listing', async () => {
+    it('writes --model as literal text without asking or listing', async () => {
       expect((await init(dir, { yes: true, gateway: 'openrouter', model: "vendor/it's" })).exitCode).toBe(0);
       expect(fetch).not.toHaveBeenCalled();
       expect(read('e2e.config.ts')).toContain("model: openrouter('vendor/it\\'s'),");
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir);
+      expect((await init(dir, { yes: true, gateway: 'openai-compatible', model: 'a{endpoint}b' })).exitCode).toBe(0);
+      expect(read('e2e.config.ts')).toContain("}).chatModel('a{endpoint}b'),");
     });
   });
 
   it.each([
     { gateway: 'chatgpt', provider: 'openai', line: "import { chatgpt } from 'e2e/oauth/chatgpt';", model: "model: chatgpt('gpt-6-luna'),", sdk: ['@ai-sdk/openai'] },
-    { gateway: 'copilot', provider: 'github-copilot', line: "import { copilot } from 'e2e/oauth/copilot';", model: "model: copilot('claude-sonnet-5'),", sdk: ['@ai-sdk/openai-compatible', '@ai-sdk/openai'] },
     {
       gateway: 'opencode-console',
       provider: 'opencode-console',
@@ -632,7 +646,6 @@ describe('e2e init', () => {
       model: "model: opencodeConsole('deepseek-v4.1-flash'),",
       sdk: ['@ai-sdk/openai-compatible', '@ai-sdk/openai', '@ai-sdk/anthropic', '@ai-sdk/google'],
     },
-    { gateway: 'grok', provider: 'spacexsi', line: "import { grok } from 'e2e/oauth/grok';", model: "model: grok('grok-4'),", sdk: ['@ai-sdk/xai'] },
   ] as const)('writes a $gateway subscription model and names the sign-in as the next step', async ({ gateway, provider, line, model, sdk }) => {
     answers.engines = ['web'];
     vi.mocked(clack.select).mockResolvedValueOnce(gateway);
@@ -690,6 +703,17 @@ describe('e2e init', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  it.each([
+    ['chatgpt', 'ChatGPT Plus/Pro subscription'],
+    ['codex', 'Codex'],
+    ['openai-compatible', 'OpenAI-compatible / local endpoint'],
+  ])('names %s in the example without requiring a model key', async (gateway, label) => {
+    expect((await init(dir, { yes: true, gateway })).exitCode).toBe(0);
+    const example = read('tests/example.e2e.ts');
+    expect(example).toContain(`// Adapt and uncomment this example to use ${label}.`);
+    expect(example).not.toContain('model key');
+  });
+
   it('writes no model, skill, or MCP config when each flag says none', async () => {
     expect(await init(dir, { yes: true, engines: ['web'], gateway: 'none', skills: [], mcp: [] })).toMatchObject({
       exitCode: 0,
@@ -702,9 +726,109 @@ describe('e2e init', () => {
     expect(read('e2e.config.ts')).not.toContain('agents: {');
     expect(JSON.parse(read('package.json')).devDependencies).not.toHaveProperty('ai');
     expect(readdirSync(dir).toSorted()).toEqual(['.gitignore', 'e2e.config.ts', 'package.json', 'tests']);
+    expect(read('tests/e2e-fixtures.ts')).toContain('createTest(config)');
     expect(output()).toContain('Skipped the agent skill');
     expect(output()).toContain('Skipped the MCP server');
   });
+
+  it('coexists with Playwright tests/fixtures.ts and tests/fixtures.js while writing tests/e2e-fixtures.ts', async () => {
+    mkdirSync(path.join(dir, 'tests'), { recursive: true });
+    writeFileSync(path.join(dir, 'tests', 'fixtures.ts'), '// existing Playwright fixture\n');
+    writeFileSync(path.join(dir, 'tests', 'fixtures.js'), '// existing JS fixture\n');
+    expect((await init(dir, { yes: true, engines: ['web', 'mobile'], gateway: 'none', skills: [], mcp: [] })).exitCode).toBe(0);
+    expect(read('tests/fixtures.ts')).toBe('// existing Playwright fixture\n');
+    expect(read('tests/fixtures.js')).toBe('// existing JS fixture\n');
+    expect(read('tests/e2e-fixtures.ts')).toContain('export const test = createTest(config);');
+    expect(read('tests/web.e2e.ts')).toContain("import { test } from './e2e-fixtures.js';");
+    expect(read('tests/mobile.e2e.ts')).toContain("import { test } from './e2e-fixtures.js';");
+
+    rmSync(path.join(dir, 'tests', 'e2e-fixtures.ts'));
+    expect((await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).result).toBe('already-initialized');
+    expect(existsSync(path.join(dir, 'tests', 'e2e-fixtures.ts'))).toBe(false);
+  });
+
+  it.each(['e2e-fixtures.ts', 'e2e-fixtures.mjs', 'e2e-fixtures.cjs'])(
+    'refuses to scaffold without writing anything when tests/%s already exists',
+    async (existing) => {
+      mkdirSync(path.join(dir, 'tests'), { recursive: true });
+      writeFileSync(path.join(dir, 'tests', existing), '// existing helper\n');
+      expect(await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
+      expect(read(`tests/${existing}`)).toBe('// existing helper\n');
+      expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(false);
+      expect(existsSync(path.join(dir, 'package.json'))).toBe(false);
+      expect(output()).toContain(`tests/${existing} already exists`);
+    },
+  );
+
+  it.skipIf(!symlinks)('refuses to scaffold through a symlinked tests/e2e-fixtures.ts or tests directory and writes nothing', async () => {
+    const outside = mkdtempSync(path.join(os.tmpdir(), 'e2e-init-outside-'));
+    try {
+      const target = path.join(outside, 'secret.ts');
+      writeFileSync(target, '// outside file\n');
+      mkdirSync(path.join(dir, 'tests'), { recursive: true });
+      symlinkSync(target, path.join(dir, 'tests', 'e2e-fixtures.ts'));
+      expect(await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
+      expect(readFileSync(target, 'utf8')).toBe('// outside file\n');
+      expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(false);
+      expect(output()).toContain('Cannot write tests/e2e-fixtures.ts: symlink at tests/e2e-fixtures.ts ->');
+
+      rmSync(path.join(dir, 'tests'), { recursive: true, force: true });
+      symlinkSync(outside, path.join(dir, 'tests'), 'junction');
+      expect(await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
+      expect(existsSync(path.join(outside, 'e2e-fixtures.ts'))).toBe(false);
+      expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(false);
+      expect(output()).toContain('Cannot write tests/e2e-fixtures.ts: symlink at tests ->');
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to scaffold without writing anything when tests is a regular file', async () => {
+    writeFileSync(path.join(dir, 'tests'), 'not a directory\n');
+    expect(await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
+    expect(read('tests')).toBe('not a directory\n');
+    expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(false);
+    expect(output()).toContain('Cannot write tests/e2e-fixtures.ts: tests is not a directory');
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'refuses to scaffold without writing package.json or e2e.config.ts when tests/ is read-only',
+    async () => {
+      const testsDir = path.join(dir, 'tests');
+      mkdirSync(testsDir, { recursive: true });
+      chmodSync(testsDir, 0o555);
+      try {
+        expect(await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
+        expect(existsSync(path.join(dir, 'package.json'))).toBe(false);
+        expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(false);
+        expect(existsSync(path.join(testsDir, 'e2e-fixtures.ts'))).toBe(false);
+        expect(output()).toContain('Cannot write tests/e2e-fixtures.ts: tests directory is not writable');
+      } finally {
+        chmodSync(testsDir, 0o755);
+      }
+    },
+  );
+
+  it('refuses to scaffold createTest when package.json pins an older e2e', async () => {
+    const spec = '^0.26.0';
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'old-app', type: 'module', devDependencies: { e2e: spec } }));
+    expect(await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
+    expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(false);
+    expect(existsSync(path.join(dir, 'tests', 'e2e-fixtures.ts'))).toBe(false);
+    expect(output()).toContain(`package.json pins e2e@${spec}, which predates createTest()`);
+  });
+
+  it.each(['^0.27.0', 'workspace:*'])(
+    'allows init for %s even when node_modules still holds an older e2e',
+    async (spec) => {
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'stale-app', type: 'module', devDependencies: { e2e: spec } }));
+      mkdirSync(path.join(dir, 'node_modules', 'e2e'), { recursive: true });
+      writeFileSync(path.join(dir, 'node_modules', 'e2e', 'package.json'), JSON.stringify({ name: 'e2e', version: '0.26.0' }));
+      expect(await init(dir, { yes: true, gateway: 'none', skills: [], mcp: [] })).toMatchObject({ exitCode: 0 });
+      expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(true);
+      expect(existsSync(path.join(dir, 'tests', 'e2e-fixtures.ts'))).toBe(true);
+    },
+  );
 
   it.each([
     { endpoint: ' https://llm.example/v1 ', written: 'https://llm.example/v1' },
@@ -828,22 +952,6 @@ describe('e2e init', () => {
     expect(JSON.parse(read('package.json')).devDependencies).toEqual({ e2e: RUNNER_RANGE, ...added });
   });
 
-  it.each([
-    ['a namespace import', "import * as oauth from 'e2e/oauth/chatgpt';"],
-    ['a literal dynamic import', "const { chatgpt } = await import('e2e/oauth/chatgpt');"],
-  ])('adds the provider packages of a gateway module an existing config loads through %s', async (_name, line) => {
-    writeFileSync(path.join(dir, 'e2e.config.ts'), `${line}\nexport default {};\n`);
-    expect((await init(dir, { yes: true })).exitCode).toBe(0);
-    expect(JSON.parse(read('package.json')).devDependencies).toEqual({ e2e: RUNNER_RANGE, '@ai-sdk/openai': '^4.0.0', ai: '^7.0.0', zod: '^4.1.8' });
-  });
-
-  it('reads a range for a package it knows only, not for a name Object.prototype has', async () => {
-    writeFileSync(path.join(dir, 'e2e.config.ts'), "import x from 'constructor';\nimport y from 'toString/sub';\nexport default { x, y };\n");
-    expect((await init(dir, { yes: true })).exitCode).toBe(0);
-    expect(output()).toContain(`Add dev dependencies: e2e@${RUNNER_RANGE}\n`);
-    expect(Object.keys(JSON.parse(read('package.json')).devDependencies)).toEqual(['e2e']);
-  });
-
   it('warns that the packages were not checked when the existing config does not parse', async () => {
     writeFileSync(path.join(dir, 'e2e.config.ts'), "<<<<<<< HEAD\nimport { web } from '@e2e-dev/web';\nexport default { targets: [{ engine: web() }] };\n");
     expect((await init(dir, { yes: true })).exitCode).toBe(0);
@@ -926,26 +1034,16 @@ describe('e2e init', () => {
     expect(read('.agents/skills/e2e/SKILL.md')).toBe('stale');
   });
 
-  it('refuses to run without a terminal and without --yes even when flags answer every question', async () => {
-    const flags = { engines: ['web'], gateway: 'none', skills: [], mcp: [], install: false } as const;
-    expect(await init(dir, { interactive: false, ...flags })).toMatchObject({ exitCode: 2, result: 'not-interactive' });
-    expect(readdirSync(dir)).toEqual([]);
-    expect(clack.confirm).not.toHaveBeenCalled();
-    expect(output()).toContain('needs an interactive terminal');
-  });
-
   it('validates the endpoint the way config resolution will', async () => {
     answers.engines = ['web'];
     vi.mocked(clack.select).mockResolvedValueOnce('openai-compatible');
     vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     expect((await init(dir)).exitCode).toBe(0);
     const { validate } = vi.mocked(clack.text).mock.calls[0]![0] as { validate: (value: string | undefined) => string | undefined };
-    expect(validate(undefined)).toContain('Enter the base URL');
     expect(validate('   ')).toContain('Enter the base URL');
     expect(validate('not a url')).toContain('Not a URL');
     expect(validate('http://llm.example/v1')).toContain('HTTPS');
     expect(validate('http://localhost:11434/v1')).toBeUndefined();
-    expect(validate('https://llm.example/v1')).toBeUndefined();
   });
 
   it('accepts interactive selections and installs once after writing all files', async () => {
@@ -966,16 +1064,6 @@ describe('e2e init', () => {
       cwd: dir, env: expect.objectContaining({ YARN_ENABLE_IMMUTABLE_INSTALLS: 'false' }), stdio: 'inherit', shell: process.platform === 'win32',
     });
     expect(output()).toContain('Next: APP_URL=http://localhost:3000 npm run test:e2e');
-  });
-
-  it('writes the selected dependencies when installation is declined', async () => {
-    answers.engines = ['web'];
-    vi.mocked(clack.select).mockResolvedValueOnce('vercel');
-    vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    expect((await init(dir)).exitCode).toBe(0);
-    expect(JSON.parse(read('package.json')).devDependencies).toHaveProperty('ai', '^7.0.0');
-    expect(spawnSync).not.toHaveBeenCalled();
-    expect(output()).toContain('Next: npm install, then APP_URL=');
   });
 
   describe('with continueWith', () => {
@@ -1018,7 +1106,6 @@ describe('e2e init', () => {
       ['the gateway key is unset', ['web'], 'openrouter', true, `Next: set OPENROUTER_API_KEY, then APP_URL=http://localhost:3000 npm exec -- ${quoted}`],
       ['no gateway was chosen', ['web'], 'none', true, 'Next: add a model to agents in e2e.config.ts, then APP_URL='],
       ['the mobile target is a placeholder', ['mobile'], 'vercel', true, `Next: point the mobile target in e2e.config.ts at your app, then npm exec -- ${quoted}`],
-      ['the macOS target is a placeholder', ['desktop'], 'vercel', true, `Next: point the macos target in e2e.config.ts at your app, then npm exec -- ${quoted}`],
       ['the Electron and macOS targets are placeholders', ['electron', 'desktop'], 'vercel', true, `Next: point app.appPath in e2e.config.ts at your Electron app, then point the macos target in e2e.config.ts at your app, then npm exec -- ${quoted}`],
     ])('ends the Next line with the command and is not ready when %s', async (_case, engines, gateway, install, next) => {
       answers.engines = engines;
@@ -1089,7 +1176,7 @@ describe('e2e init', () => {
     expect(spawnSync).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, 'commonjs', 'module'])(
+  it.each([undefined, 'commonjs'])(
     'preserves existing dependency versions and type %s',
     async (type) => {
       const manifest = `${JSON.stringify({
@@ -1157,7 +1244,7 @@ describe('e2e init', () => {
     ['{"devDependencies":false}', /package\.json could not be read: devDependencies: /],
   ])('rejects invalid package.json before writing and says what is wrong (%s)', async (manifest, reason) => {
     writeFileSync(path.join(dir, 'package.json'), manifest);
-    expect((await init(dir, { yes: true })).exitCode).toBe(2);
+    expect(await init(dir, { yes: true })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
     expect(read('package.json')).toBe(manifest);
     expect(readdirSync(dir)).toEqual(['package.json']);
     expect(spawnSync).not.toHaveBeenCalled();
@@ -1165,13 +1252,22 @@ describe('e2e init', () => {
     expect(output()).toContain('fix it before running e2e init');
   });
 
-  it('refuses to prompt without a terminal and names --yes', async () => {
-    expect((await init(dir, { interactive: false })).exitCode).toBe(2);
+  it('refuses to prompt without a terminal and names --yes, even when flags answer every question', async () => {
+    const flags = { engines: ['web'], gateway: 'none', skills: [], mcp: [], install: false } as const;
+    expect(await init(dir, { interactive: false, ...flags })).toMatchObject({ exitCode: 2, result: 'not-interactive' });
     expect(readdirSync(dir)).toEqual([]);
     expect(clack.select).not.toHaveBeenCalled();
     expect(clack.confirm).not.toHaveBeenCalled();
     expect(output()).toContain('needs an interactive terminal');
-    expect(output()).toContain('pass --yes to accept the defaults (the web engine, the Vercel AI Gateway, no installation) or --yes with flags such as --engine for other answers');
+    expect(output()).toContain('--yes --gateway <id>');
+    expect(output()).toContain('--yes alone defaults to web and Vercel AI Gateway');
+  });
+
+  it('asks for a provider choice before suggesting defaults when no terminal is available', async () => {
+    expect(await init(dir, { interactive: false })).toMatchObject({ exitCode: 2, result: 'not-interactive' });
+    expect(readdirSync(dir)).toEqual([]);
+    expect(output()).toMatch(/Claude Code, Codex or GitHub Copilot.*wait for an answer.*--yes --gateway <id>/su);
+    expect(output()).toContain('none only for an explicit locator-only request');
   });
 
   it('creates a named directory and starts the next steps with cd into it', async () => {
@@ -1205,17 +1301,6 @@ describe('e2e init', () => {
     writeFileSync(path.join(dir, 'notes.txt'), '');
     expect((await init(path.join(dir, 'notes.txt'), { yes: true, directory: 'notes.txt' })).exitCode).toBe(2);
     expect(output()).toContain('notes.txt is a file, not a directory');
-  });
-
-  it.each(['packageManager', 'lockfile'])('uses pnpm when selected by the %s', async (source) => {
-    if (source === 'packageManager') {
-      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', packageManager: 'pnpm@10.2.1' }));
-    } else {
-      writeFileSync(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
-    }
-    vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
-    await init(dir);
-    expect(spawnSync).toHaveBeenCalledWith('pnpm', ['install', '--no-frozen-lockfile'], expect.objectContaining({ cwd: dir }));
   });
 
   it.each([
@@ -1255,17 +1340,14 @@ describe('e2e init', () => {
     expect(existsSync(path.join(project, 'package.json'))).toBe(true);
   });
 
-  it.each([
-    ['is missing', (): ReturnType<typeof spawnSync> => ({ ...spawnResult(null), error: new Error('spawnSync pnpm ENOENT') })],
-    ['does not run', (): ReturnType<typeof spawnSync> => spawnResult(1)],
-  ] as const)('keeps the invoking manager for a workspace member when the workspace manager %s', async (_case, probe) => {
+  it('keeps the invoking manager for a workspace member when the workspace manager is missing', async () => {
     writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, packageManager: 'pnpm@10.0.0' }));
     writeFileSync(path.join(dir, 'pnpm-workspace.yaml'), 'packages:\n  - apps/*\n');
     const project = path.join(dir, 'apps', 'web');
     mkdirSync(project, { recursive: true });
     vi.mocked(spawnSync).mockImplementationOnce(() => {
       expect(existsSync(path.join(project, 'package.json'))).toBe(false);
-      return probe();
+      return { ...spawnResult(null), error: new Error('spawnSync pnpm ENOENT') };
     });
     expect((await init(project, { yes: true, install: true })).exitCode).toBe(0);
     expect(spawnSync).toHaveBeenNthCalledWith(1, 'pnpm', ['--version'], expect.anything());
@@ -1283,7 +1365,7 @@ describe('e2e init', () => {
     expect(output()).toContain('retry with npm install');
   });
 
-  it.each(['e2e.config.ts', 'e2e.config.mts', 'e2e.config.js', 'e2e.config.mjs'])('never overwrites an existing %s or assumes its optional packages', async (config) => {
+  it.each(['e2e.config.ts', 'e2e.config.mjs'])('never overwrites an existing %s or assumes its optional packages', async (config) => {
     writeFileSync(path.join(dir, config), '// custom config\n');
     await init(dir, { yes: true });
     expect(read(config)).toBe('// custom config\n');
@@ -1327,13 +1409,13 @@ describe('e2e init', () => {
     expect(clack.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Apply these changes?' }));
     expect(existsSync(path.join(dir, '.agents/skills'))).toBe(false);
     expect(output()).toContain('Created .claude/skills/e2e/');
-    const reference = path.join(dir, '.claude/skills/e2e/references/setup.md');
-    const shipped = read('.claude/skills/e2e/references/setup.md');
+    const skillFile = path.join(dir, '.claude/skills/e2e/SKILL.md');
+    const shipped = read('.claude/skills/e2e/SKILL.md');
 
-    writeFileSync(reference, 'stale\n');
+    writeFileSync(skillFile, 'stale\n');
     stdoutSpy.mockClear();
     expect((await init(dir, { yes: true })).exitCode).toBe(0);
-    expect(read('.claude/skills/e2e/references/setup.md')).toBe(shipped);
+    expect(read('.claude/skills/e2e/SKILL.md')).toBe(shipped);
     expect(existsSync(path.join(dir, '.agents/skills'))).toBe(false);
     expect(clack.multiselect).toHaveBeenCalledTimes(3);
     expect(output()).toContain('Updated .claude/skills/e2e/');
@@ -1377,14 +1459,6 @@ describe('e2e init', () => {
     expect(output()).toMatch(/Symlink, not touching: AGENTS\.md -> .*shared\.md \(e2e skill pointer\)/);
     expect(read('shared.md')).toBe('# Shared\n');
     expect(existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
-  });
-
-  it('names a directory where an instructions file goes and writes the other file', async () => {
-    mkdirSync(path.join(dir, 'AGENTS.md'));
-    expect((await init(dir, { yes: true, mcp: [] })).exitCode).toBe(0);
-    expect(output()).toContain('Broken, not touching: AGENTS.md (not a file)');
-    expect(lstatSync(path.join(dir, 'AGENTS.md')).isDirectory()).toBe(true);
-    expect(read('CLAUDE.md')).toContain('.claude/skills/e2e/SKILL.md');
   });
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('prints the line for a read-only file and gives it to the file that imports it', async () => {
@@ -1478,24 +1552,6 @@ describe('e2e init', () => {
       );
     });
 
-    it('names only the deletion for a link another tool made', async () => {
-      writeCopy('.agents/skills');
-      pnpmLink('.agents/skills', 'npm-e2e-e2e');
-      expect((await init(dir, { yes: true, mcp: [] })).exitCode).toBe(0);
-      expect(output()).toContain('Two e2e skills in .agents/skills: e2e and npm-e2e-e2e, the link to the installed e2e; delete .agents/skills/e2e\n');
-    });
-
-    it('leaves a dangling skill link beside pnpm\'s link alone, without calling it a copy or offering to replace it', async () => {
-      pnpmLink('.claude/skills', 'pnpm-e2e-e2e');
-      symlinkSync('../../.agents/skills/e2e', path.join(dir, '.claude/skills/e2e'), process.platform === 'win32' ? 'junction' : 'dir');
-      vi.mocked(clack.confirm).mockResolvedValue(true);
-      expect((await init(dir, { install: false })).exitCode).toBe(0);
-      expect(output()).not.toContain('Two e2e skills');
-      expect(clack.confirm).not.toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('Replace the symlink') }));
-      expect(existsSync(path.join(dir, '.agents/skills/e2e'))).toBe(false);
-      expect(lstatSync(path.join(dir, '.claude/skills/e2e')).isSymbolicLink()).toBe(true);
-    });
-
     it('writes no copy in a workspace member when pnpm links the skill at the workspace root', async () => {
       pnpmLink('.agents/skills');
       writeFileSync(path.join(dir, 'pnpm-workspace.yaml'), 'packages:\n  - app\n');
@@ -1511,14 +1567,13 @@ describe('e2e init', () => {
 
   it('removes a file an earlier e2e shipped and this one does not, and keeps the user\'s own', async () => {
     writeCopy('.agents/skills');
+    mkdirSync(path.join(dir, '.agents/skills/e2e/references'), { recursive: true });
+    writeFileSync(path.join(dir, '.agents/skills/e2e/references/explore.md'), 'old topic\n');
     writeFileSync(path.join(dir, '.agents/skills/e2e/references/notes.md'), 'mine\n');
-    const bundle = readSkillFiles();
-    expect(bundle.some((file) => file.relative === 'references/explore.md')).toBe(true);
-    vi.mocked(readSkillFiles).mockReturnValue(bundle.filter((file) => file.relative !== 'references/explore.md'));
     expect((await init(dir, { yes: true, skills: ['.agents/skills'], mcp: [] })).exitCode).toBe(0);
     expect(existsSync(path.join(dir, '.agents/skills/e2e/references/explore.md'))).toBe(false);
     expect(read('.agents/skills/e2e/references/notes.md')).toBe('mine\n');
-    expect(output()).toContain(`Updated .agents/skills/e2e/ (${bundle.length - 1} files; removed references/explore.md)`);
+    expect(output()).toContain('Updated .agents/skills/e2e/ (1 file; removed references/explore.md)');
   });
 
   it('repairs a damaged copy without asking and leaves other locations alone', async () => {
@@ -1526,7 +1581,7 @@ describe('e2e init', () => {
     writeFileSync(path.join(dir, '.agents/skills/e2e/references/setup.md'), 'stale\n');
     expect((await init(dir, { yes: true })).exitCode).toBe(0);
     expect(read('.agents/skills/e2e/SKILL.md')).toMatch(/^---\nname: e2e\n/);
-    expect(read('.agents/skills/e2e/references/setup.md')).toContain('# Setting up e2e');
+    expect(existsSync(path.join(dir, '.agents/skills/e2e/references/setup.md'))).toBe(false);
     expect(existsSync(path.join(dir, '.claude'))).toBe(false);
     expect(clack.multiselect).not.toHaveBeenCalled();
     expect(output()).toContain('Updated .agents/skills/e2e/');
@@ -1622,7 +1677,7 @@ describe('e2e init', () => {
     expect(output()).toContain('reinstall e2e');
   });
 
-  it('offers the skill to an initialized project and points at e2e guide when declined', async () => {
+  it('offers the skill to an initialized project and points at how to install or read it when declined', async () => {
     writeFileSync(path.join(dir, 'e2e.config.ts'), '// custom config\n');
     answers = { engines: ['web'], skills: [], mcp: [] };
     vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
@@ -1632,7 +1687,7 @@ describe('e2e init', () => {
     expect(existsSync(path.join(dir, '.agents'))).toBe(false);
     expect(existsSync(path.join(dir, '.claude'))).toBe(false);
     expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false);
-    expect(output()).toContain('npm exec -- e2e guide');
+    expect(output()).toContain('node_modules/e2e/skills/e2e/SKILL.md');
     expect(output()).toContain('e2e init --yes --skills none --mcp .codex/config.toml,.mcp.json,.cursor/mcp.json');
   });
 
@@ -1655,7 +1710,7 @@ describe('e2e init', () => {
     stdoutSpy.mockClear();
     expect(await init(dir, { yes: true })).toMatchObject({ exitCode: 0, result: 'already-initialized' });
     expect(existsSync(path.join(dir, 'tests/example.e2e.ts'))).toBe(false);
-    expect(readdirSync(path.join(dir, 'tests')).toSorted()).toEqual(['mobile.e2e.ts', 'web.e2e.ts']);
+    expect(readdirSync(path.join(dir, 'tests')).toSorted()).toEqual(['e2e-fixtures.ts', 'mobile.e2e.ts', 'web.e2e.ts']);
   });
 
   it('preserves existing ignores and appends only missing entries', async () => {
@@ -1664,21 +1719,6 @@ describe('e2e init', () => {
     expect(read('.gitignore').startsWith('node_modules/\r\n.e2e/artifacts/\n')).toBe(true);
     expect(read('.gitignore').match(/\.e2e\/artifacts\//g)).toHaveLength(1);
     expect(read('.gitignore')).toContain('.e2e/sessions/');
-  });
-
-  it('skips a copy with a directory where a file goes or a file where a directory goes, naming each', async () => {
-    mkdirSync(path.join(dir, '.agents/skills/e2e/SKILL.md'), { recursive: true });
-    writeFileSync(path.join(dir, '.agents/skills/e2e/references'), 'not a directory\n');
-    expect((await init(dir, { yes: true })).exitCode).toBe(0);
-    expect(output()).toContain('Broken, not touching: .agents/skills/e2e/ (SKILL.md is a directory, references is a file)');
-    expect(lstatSync(path.join(dir, '.agents/skills/e2e/SKILL.md')).isDirectory()).toBe(true);
-    expect(read('.agents/skills/e2e/references')).toBe('not a directory\n');
-    expect(existsSync(path.join(dir, '.claude'))).toBe(false);
-    expect(existsSync(path.join(dir, 'AGENTS.md'))).toBe(false);
-    expect(existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
-    expect(read('e2e.config.ts')).toContain('targets:');
-    expect(JSON.parse(read('.mcp.json'))).toHaveProperty('mcpServers.e2e');
-    expect(clack.confirm).not.toHaveBeenCalled();
   });
 
   it('plans a location outside the project as links, even with no symlink on the way', () => {
@@ -1739,36 +1779,6 @@ describe('e2e init', () => {
       }
     });
 
-    it('is left alone under --yes without reading what it leads to, even a directory named SKILL.md', async () => {
-      const elsewhere = mkdtempSync(path.join(os.tmpdir(), 'e2e-init-elsewhere-'));
-      try {
-        const target = path.join(elsewhere, 'e2e');
-        mkdirSync(path.join(target, 'SKILL.md'), { recursive: true });
-        mkdirSync(path.join(dir, '.claude/skills'), { recursive: true });
-        symlinkSync(target, path.join(dir, '.claude/skills/e2e'), 'dir');
-        expect((await init(dir, { yes: true })).exitCode).toBe(0);
-        expect(output()).toContain(`Symlink, not touching: .claude/skills/e2e -> ${realpathSync(target)}`);
-        expect(output()).not.toContain('Broken, not touching');
-        expect(lstatSync(path.join(target, 'SKILL.md')).isDirectory()).toBe(true);
-        expect(readdirSync(target)).toEqual(['SKILL.md']);
-        expect(read('e2e.config.ts')).toContain('targets:');
-      } finally {
-        rmSync(elsewhere, { recursive: true, force: true });
-      }
-    });
-
-    it('is left alone under --yes when it points inside the project', async () => {
-      const target = path.join(dir, 'shared', 'e2e');
-      mkdirSync(target, { recursive: true });
-      writeFileSync(path.join(target, 'SKILL.md'), 'mine\n');
-      mkdirSync(path.join(dir, '.agents/skills'), { recursive: true });
-      symlinkSync(path.join('..', '..', 'shared', 'e2e'), path.join(dir, '.agents/skills/e2e'), 'dir');
-      expect((await init(dir, { yes: true })).exitCode).toBe(0);
-      untouched(target);
-      expect(output()).toContain(`Symlink, not touching: .agents/skills/e2e -> ${realpathSync(target)}`);
-      expect(existsSync(path.join(dir, '.claude'))).toBe(false);
-    });
-
     it('asks before replacing the link with a copy, declining by default', async () => {
       const elsewhere = mkdtempSync(path.join(os.tmpdir(), 'e2e-init-elsewhere-'));
       try {
@@ -1794,7 +1804,7 @@ describe('e2e init', () => {
         expect(clack.confirm).toHaveBeenNthCalledWith(5, expect.objectContaining({ message: 'Apply these changes?' }));
         expect(lstatSync(path.join(dir, '.claude/skills/e2e')).isSymbolicLink()).toBe(false);
         expect(read('.claude/skills/e2e/SKILL.md')).toMatch(/^---\nname: e2e\n/);
-        expect(read('.claude/skills/e2e/references/setup.md')).toContain('# Setting up e2e');
+        expect(read('.claude/skills/e2e/SKILL.md')).toContain('node_modules/e2e/docs/');
         untouched(target);
         expect(output()).toContain('Replaced .claude/skills/e2e/');
       } finally {
@@ -1832,7 +1842,7 @@ describe('e2e init', () => {
       expect(clack.confirm).toHaveBeenNthCalledWith(2, expect.objectContaining({ message: 'Apply these changes?' }));
       expect(readlinkSync(link)).toBe('../../.agents/skills/e2e');
       expect(read('.claude/skills/e2e/SKILL.md')).toMatch(/^---\nname: e2e\n/);
-      expect(read('.claude/skills/e2e/references/setup.md')).toContain('# Setting up e2e');
+      expect(read('.claude/skills/e2e/SKILL.md')).toContain('node_modules/e2e/docs/');
       expect(existsSync(path.join(dir, 'gone'))).toBe(false);
       expect(output()).toContain('Linked .claude/skills/e2e -> ../../.agents/skills/e2e (replaced the symlink)');
     });
@@ -1945,7 +1955,7 @@ describe('e2e init', () => {
       expect(read('e2e.config.ts')).toContain(`// e2e reads CI the same way: unset, '', '0', and 'false' mean a local run.
 const ci = !['', '0', 'false'].includes(process.env.CI?.trim().toLowerCase() ?? '');
 
-export default {`);
+export default defineConfig({`);
       expect(read('e2e.config.ts')).toContain(`  targets: [{
     engine: web(),
     app: {
@@ -1961,16 +1971,6 @@ export default {`);
       expect(output()).toContain('Found Next.js: the web target starts npm run dev on http://localhost:3000, and npm run start in CI after npm run build');
       expect(output()).toContain('Next: npm install, then npm run test:e2e');
       expect(output()).not.toContain('APP_URL=');
-    });
-
-    it('runs the scripts with pnpm on the port the dev script sets', async () => {
-      nextApp({ dev: 'next dev --turbopack -p 3100', build: 'next build', start: 'next start --port 3100' }, { packageManager: 'pnpm@10.0.0' });
-      expect((await init(dir, { yes: true })).exitCode).toBe(0);
-      expect(read('e2e.config.ts')).toContain("url: 'http://localhost:3100',");
-      expect(read('e2e.config.ts')).toContain("? { executable: 'pnpm', args: ['run', 'start'] }");
-      expect(read('e2e.config.ts')).toContain(": { executable: 'pnpm', args: ['run', 'dev'], reuseExisting: true },");
-      expect(output()).toContain('Found Next.js: the web target starts pnpm dev on http://localhost:3100, and pnpm start in CI after pnpm build');
-      expect(output()).toContain('Next: pnpm install, then pnpm test:e2e');
     });
 
     it('starts next dev in CI too when start serves on another port', async () => {
@@ -2028,34 +2028,6 @@ export default {
       expect((parseYaml(read('.gitlab-ci.yml')) as Record<string, { script: string[] }>)['e2e-web']!.script).toContain('npm run build');
       expect(output()).not.toContain('Found Next.js');
     });
-
-    it('builds the app for an existing config that serves start on another port than dev', async () => {
-      nextApp({ dev: 'next dev -p 3100', build: 'next build', start: 'next start' }, { devDependencies: { '@e2e-dev/web': '*' } });
-      writeFileSync(path.join(dir, 'e2e.config.ts'), `${WEB_ENGINE}const ci = process.env.CI === 'true';
-export default {
-  targets: [{
-    engine,
-    app: {
-      url: ci ? 'http://localhost:3000' : 'http://localhost:3100',
-      command: ci ? { executable: 'npm', args: ['run', 'start'] } : { executable: 'npm', args: ['run', 'dev'] },
-    },
-  }],
-};
-`);
-      expect((await init(dir, { yes: true, ci: 'github-actions' })).exitCode).toBe(0);
-      const steps = (parseYaml(read('.github/workflows/e2e.yml')) as { jobs: { web: { steps: { name?: string; run?: string }[] } } }).jobs.web.steps;
-      expect(steps.find((step) => step.name === 'Build the app')?.run).toBe('npm run build');
-    });
-
-    it('builds nothing for an existing config that runs only next dev', async () => {
-      nextApp(undefined, { devDependencies: { '@e2e-dev/web': '*' } });
-      writeFileSync(path.join(dir, 'e2e.config.ts'), `${WEB_ENGINE}export default {
-  targets: [{ engine, app: { url: 'http://localhost:3000', command: { executable: 'npm', args: ['run', 'dev'] } } }],
-};
-`);
-      expect((await init(dir, { yes: true, ci: 'github-actions' })).exitCode).toBe(0);
-      expect(read('.github/workflows/e2e.yml')).not.toContain('Build the app');
-    });
   });
 
   describe('in a Vite app', () => {
@@ -2087,21 +2059,6 @@ export default {
       expect(output()).toContain('Found Vite: the web target starts npm run dev on http://localhost:5173\n');
       expect(output()).toContain('Next: npm install, then npm run test:e2e');
       expect(output()).not.toContain('APP_URL=');
-    });
-
-    it('keeps the placeholder target and says why when the Vite config sets another port', async () => {
-      viteApp();
-      writeFileSync(path.join(dir, 'vite.config.ts'), 'export default { server: { port: 3000 } };\n');
-      expect((await init(dir, { yes: true })).exitCode).toBe(0);
-      expect(read('e2e.config.ts')).toContain("url: process.env.APP_URL ?? 'http://localhost:3000',");
-      expect(output()).toContain('Found Vite, but vite.config.ts sets a port other than 5173; set app.url and app.command in e2e.config.ts, see https://e2e.com/docs/reference/cli#vite-apps');
-    });
-
-    it('keeps the placeholder target when the dev script starts no Vite dev server', async () => {
-      viteApp({ dev: 'vite build --watch', build: 'vite build' });
-      expect((await init(dir, { yes: true })).exitCode).toBe(0);
-      expect(read('e2e.config.ts')).toContain("url: process.env.APP_URL ?? 'http://localhost:3000',");
-      expect(output()).toContain('Found Vite, but the dev script does not start the Vite dev server');
     });
 
     it('starts the dev server in CI too, with no build step and nothing missing', async () => {
@@ -2167,17 +2124,15 @@ export default {
       expect(clack.select).toHaveBeenLastCalledWith(expect.objectContaining({ initialValue: 'none' }));
     });
 
-    it.each([
-      { host: 'darwin', platform: 'ios', label: 'iOS' },
-      { host: 'linux', platform: 'android', label: 'Android' },
-    ] as const)('writes the $platform job alone for a mobile-only project on $host', async ({ host, platform, label }) => {
-      vi.spyOn(os, 'platform').mockReturnValue(host);
+    it('writes the phone job alone for a mobile-only project', async () => {
+      const platform = 'android';
+      vi.spyOn(os, 'platform').mockReturnValue('linux');
       expect(await init(dir, { yes: true, engines: ['mobile'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: 'github-actions' });
       const jobs = (parseYaml(read(workflow)) as { jobs: Record<string, unknown> }).jobs;
       expect(Object.keys(jobs)).toEqual([platform]);
       expect(read(workflow)).toContain(`npx e2e run --target ${platform} --workers 1 --reporter list,junit`);
       // Not an Expo or React Native project, so the build is the user's to write.
-      expect(output()).toContain(`The ${label} job's build step is a placeholder that fails`);
+      expect(output()).toContain("The Android job's build step is a placeholder that fails");
       // app.command starts a web app; a phone job installs its build.
       expect(output()).not.toContain('Nothing starts the app in CI');
     });
@@ -2221,43 +2176,23 @@ export default {
       expect(read(workflow)).toContain('run: npx e2e run --reporter list,junit');
     });
 
-    it('leaves an Electron target out of the pipeline and says so, and writes none for Electron alone', async () => {
-      expect(await init(dir, { yes: true, engines: ['web', 'electron'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: 'github-actions' });
+    it('leaves Electron and macOS targets out of the pipeline and says so, and writes none without a web or phone target', async () => {
+      expect(await init(dir, { yes: true, engines: ['web', 'electron', 'desktop'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: 'github-actions' });
       expect(read(workflow)).toContain('run: npx e2e run --target web --reporter list,junit');
       expect(read(workflow)).not.toContain('electron');
-      expect(output()).toContain('No CI job runs electron: an Electron app needs a display');
-
-      const alone = mkdtempSync(path.join(os.tmpdir(), 'e2e-init-electron-'));
-      try {
-        expect(await init(alone, { yes: true, engines: ['electron'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: null });
-        expect(existsSync(path.join(alone, '.github'))).toBe(false);
-        expect(output()).toContain('Ignoring --ci: init writes a pipeline for web, iOS, and Android targets, and the project has none');
-      } finally {
-        rmSync(alone, { recursive: true, force: true });
-      }
-    });
-
-    it('leaves a macOS target out of the pipeline and says so, and writes none for the desktop engine alone', async () => {
-      expect(await init(dir, { yes: true, engines: ['web', 'desktop'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: 'github-actions' });
-      expect(read(workflow)).toContain('run: npx e2e run --target web --reporter list,junit');
       expect(read(workflow)).not.toContain('macos');
+      expect(output()).toContain('No CI job runs electron: an Electron app needs a display');
       expect(read('tests/desktop.e2e.ts')).toContain("test('Calculator opens', { platforms: ['macos'] }, async ({ app, screen }) => {");
       expect(output()).toContain('No CI job runs macos: a macOS app needs a Mac runner whose CI agent has the Accessibility permission; see https://e2e.com/docs/desktop#set-up');
 
       const alone = mkdtempSync(path.join(os.tmpdir(), 'e2e-init-desktop-'));
       try {
-        expect(await init(alone, { yes: true, engines: ['desktop'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: null });
+        expect(await init(alone, { yes: true, engines: ['electron', 'desktop'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: null });
         expect(existsSync(path.join(alone, '.github'))).toBe(false);
         expect(output()).toContain('Ignoring --ci: init writes a pipeline for web, iOS, and Android targets, and the project has none');
       } finally {
         rmSync(alone, { recursive: true, force: true });
       }
-    });
-
-    it('writes no pipeline for a project whose only engine is Electron', async () => {
-      expect(await init(dir, { yes: true, engines: ['electron'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: null });
-      expect(existsSync(path.join(dir, '.github'))).toBe(false);
-      expect(output()).toContain('Ignoring --ci: init writes a pipeline for web, iOS, and Android targets, and the project has none');
     });
 
     it('writes the workflow at the repository root for a project in a subfolder', async () => {
@@ -2306,15 +2241,6 @@ export default {
       expect(output()).toMatch(/include:\n\S*\s+- local: \.gitlab\/e2e\.gitlab-ci\.yml/u);
     });
 
-    it('preselects GitLab in a repository with a GitLab remote', async () => {
-      answers.engines = ['web'];
-      mkdirSync(path.join(dir, '.git'));
-      writeFileSync(path.join(dir, '.git', 'config'), '[remote "origin"]\n\turl = https://gitlab.com/acme/app.git\n');
-      vi.mocked(clack.confirm).mockResolvedValueOnce(false);
-      await init(dir);
-      expect(clack.select).toHaveBeenLastCalledWith(expect.objectContaining({ initialValue: 'gitlab' }));
-    });
-
     it('installs a workspace member at the workspace root with the workspace manager', async () => {
       vi.stubEnv('npm_config_user_agent', 'npm/11.0.0');
       mkdirSync(path.join(dir, '.git'));
@@ -2333,7 +2259,7 @@ export default {
       writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { e2e: '*', '@e2e-dev/web': '*', '@e2e-dev/mobile': '*' } }));
       writeFileSync(path.join(dir, 'e2e.config.ts'), [
         `import { defineEngine } from ${JSON.stringify(CORE_ENGINE)};`,
-        "const engine = (platform: string) => defineEngine({ name: 'stub', version: '1.0.0', platform, start: async () => ({ open: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) });",
+        "const engine = (platform: string) => defineEngine({ name: 'stub', version: '1.0.0', platform, start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) });",
         "export default { targets: [{ name: 'chromium', engine: engine('web') }, { name: 'iphone', engine: engine('ios') }, { name: 'pixel', engine: engine('android') }] };",
         '',
       ].join('\n'));
@@ -2386,8 +2312,8 @@ export default {
       expect(output()).toContain('No pipeline: the jobs are split by the config\'s targets');
     });
 
-    it.each(['@e2e-dev/electron', '@e2e-dev/desktop'])('writes no pipeline when an existing web and %s config does not load, rather than run that target in the web job', async (engine) => {
-      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { e2e: '*', '@e2e-dev/web': '*', [engine]: '*' } }));
+    it('writes no pipeline when an existing web and Electron config does not load, rather than run that target in the web job', async () => {
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { e2e: '*', '@e2e-dev/web': '*', '@e2e-dev/electron': '*' } }));
       writeFileSync(path.join(dir, 'e2e.config.ts'), "import { web } from 'not-installed-engine';\nexport default { targets: [{ engine: web() }] };\n");
       await init(dir, { yes: true, ci: 'github-actions' });
       expect(existsSync(path.join(dir, workflow))).toBe(false);

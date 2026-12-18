@@ -13,49 +13,15 @@ import { tool } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createToolLoopExecutor } from '@e2e-dev/core/lib/agent/tool-loop';
-import { resolveConfig } from '../../src/config/resolve-run.ts';
-import { defineEngine, type EngineHandle } from '@e2e-dev/core/lib/engine/index';
-import { Deadline } from '@e2e-dev/core/lib/internal/time';
-import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
-import { createFixtures } from '@e2e-dev/core/lib/run/fixtures';
-import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
-import { WorkerModels } from '@e2e-dev/core/lib/run/worker-models';
+import { defineEngine, type Engine } from '@e2e-dev/core/lib/engine/index';
 import type { ModelInstance } from '@e2e-dev/core/lib/types';
-import type { E2EConfig } from '../../src/run-types.ts';
-import { openEngineSession } from '../helpers/engine-session.ts';
+import { attemptFixtures } from '../helpers/attempt-fixtures.ts';
 import { runAgentStepsOnFakeTime } from '../helpers/agent-fake-time.ts';
 import { installFakeLoopModel, loopCalls } from '../helpers/fake-loop-model.ts';
 import { snapshot } from '../helpers/snapshot.ts';
 import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
-
-/** A real fixture graph with an in-memory engine and no runner process. */
-async function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
-  const config = resolveConfig(
-    { targets: [{ name: 'fake', engine }], cache: 'off', ...overrides },
-    { projectRoot: process.cwd(), env: {} },
-  );
-  const signal = new AbortController().signal;
-  const steps = new StepRecorder('attempt');
-  const { fixtures } = createFixtures({
-    config,
-    target: config.targets[0]!,
-    session: await openEngineSession(engine),
-    steps,
-    budget: new AttemptBudget(signal, new Deadline(10_000)),
-    runId: 'run',
-    attemptId: 'attempt',
-    attempt: { testId: 'test', attemptId: 'attempt', titlePath: [], index: 0, signal, memory: new Map() },
-    artifacts: { dir: '/tmp', register: () => 'artifact', link: () => 'artifact' },
-    priorSteps: () => steps.completed(),
-    agentContext: undefined,
-    saveSession: undefined,
-    models: new WorkerModels(() => {}),
-    contextOwner: { kind: 'none' },
-  });
-  return { fixtures, steps };
-}
 
 /**
  * A page of `rows` lines whose every line changes with the variant the
@@ -65,7 +31,7 @@ async function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {})
  * short ones never reach it. The first row is a button, so the opening
  * prompt looks once.
  */
-function changingScreen(rows: number, variant: () => number): EngineHandle {
+function changingScreen(rows: number, variant: () => number): Engine {
   return defineEngine({
     name: 'fake',
     version: '1',
@@ -188,8 +154,8 @@ describe('the request prefix of an agent step on Anthropic', () => {
       variant = n + 1;
       return n <= 3 ? observe : conclude;
     });
-    const { fixtures, steps } = await runtime(changingScreen(20, () => variant), {
-      agents: { default: { model: downgradingForcedToolChoice(model) } },
+    const { fixtures, steps } = await attemptFixtures(changingScreen(20, () => variant), {
+      config: { agents: { default: { model: downgradingForcedToolChoice(model) } } },
     });
 
     await fixtures.agent.act('look around, then conclude');
@@ -208,7 +174,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
 
   it('leaves out earlier thinking when the model-call budget forces a conclusion', async () => {
     const { model, requests } = capturingModel((n) => (n <= 2 ? observe : conclude));
-    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(20, () => 1), { config: { agents: { default: { model } } } });
 
     await fixtures.agent.act('look around twice, then conclude', { maxModelCalls: 4 });
 
@@ -222,14 +188,12 @@ describe('the request prefix of an agent step on Anthropic', () => {
   });
 
   it('keeps the forced reply thinking on a repaired conclusion', async () => {
-    const { model, requests } = capturingModel((n) =>
-      n <= 2
-        ? observe
-        : n === 3
-          ? { name: 'complete_step', input: { status: 'blocked', summary: 'could not tell' } }
-          : conclude,
-    );
-    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
+    const { model, requests } = capturingModel((n) => {
+      if (n <= 2) return observe;
+      if (n === 3) return { name: 'complete_step', input: { status: 'blocked', summary: 'could not tell' } };
+      return conclude;
+    });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(20, () => 1), { config: { agents: { default: { model } } } });
 
     await fixtures.agent.act('look around twice, then conclude', { maxModelCalls: 4 });
 
@@ -246,7 +210,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
       if (n === 1) variant = 2;
       return n <= 2 ? observe : conclude;
     });
-    const { fixtures, steps } = await runtime(changingScreen(600, () => variant), { agents: { default: { model } } });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(600, () => variant), { config: { agents: { default: { model } } } });
 
     await fixtures.agent.act('look around twice, then conclude');
 
@@ -280,7 +244,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
         return messages;
       },
     });
-    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(20, () => 1), { config: { agents: { default: { executor, model } } } });
 
     await fixtures.agent.act('look twice, then conclude');
 
@@ -308,7 +272,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
         return messages;
       },
     });
-    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(20, () => 1), { config: { agents: { default: { executor, model } } } });
 
     await fixtures.agent.act('look twice, then conclude');
 
@@ -337,7 +301,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
       ],
       prepareMessages: (messages) => structuredClone(messages),
     });
-    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(20, () => 1), { config: { agents: { default: { executor, model } } } });
 
     await fixtures.agent.act('look twice, then conclude');
 
@@ -359,7 +323,7 @@ describe('the request prefix of an agent step on other providers', () => {
         toolCalls: turn <= 2 ? [{ toolName: 'observe', input: {} }] : [{ toolName: 'complete_step', input: { status: 'passed', summary: 'done' } }],
       };
     });
-    const { fixtures, steps } = await runtime(changingScreen(600, () => variant), { agents: { default: { model } } });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(600, () => variant), { config: { agents: { default: { model } } } });
 
     await fixtures.agent.act('look around twice, then conclude');
 
@@ -374,7 +338,7 @@ describe('the request prefix of an agent step on other providers', () => {
       reasoning: `thought ${String(turn)}`,
       toolCalls: turn <= 2 ? [{ toolName: 'observe', input: {} }] : [{ toolName: 'complete_step', input: { status: 'passed', summary: 'done' } }],
     }));
-    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
+    const { fixtures, steps } = await attemptFixtures(changingScreen(20, () => 1), { config: { agents: { default: { model } } } });
 
     await fixtures.agent.act('look around twice, then conclude', { maxModelCalls: 4 });
 

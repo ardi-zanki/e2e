@@ -102,7 +102,11 @@ export class TraceRecorder {
 
   /** Records one committed grammar action. */
   record(action: RecordableAction): void {
-    if (!this.endsAtGap) this.push(this.toRecorded(action, describeAction(action, { redact: this.redact, redactCut: this.redactCut })));
+    if (!this.endsAtGap) {
+      const described = describeAction(action, { redact: this.redact, redactCut: this.redactCut });
+      if (described.regrouped === true) this.truncated = true;
+      this.push(this.toRecorded(action, described));
+    }
     this.lastActionAt = Date.now();
   }
 
@@ -391,7 +395,8 @@ function withinOf(
   point: ViewportPoint,
 ): TracePointEnd['within'] {
   const box = under?.rect;
-  if (target === undefined || !isRelocatableDescriptor(target) || box === undefined || box.width <= 0 || box.height <= 0) return undefined;
+  if (target === undefined || !isRelocatableDescriptor(target)) return undefined;
+  if (box === undefined || box.width <= 0 || box.height <= 0) return undefined;
   return { target, fx: fraction((point.x - box.x) / box.width), fy: fraction((point.y - box.y) / box.height) };
 }
 

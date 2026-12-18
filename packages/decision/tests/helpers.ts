@@ -50,7 +50,10 @@ export function scriptedDecision(resolve: (id: string, keys: string[], call: num
         const low = Math.floor(score);
         const high = Math.min(levels.length - 1, low + 1);
         const weightHigh = score - low;
-        const probabilities = answer.probabilities ?? Object.fromEntries(levels.map((level) => [level, level === String(low) ? 1 - weightHigh : level === String(high) ? weightHigh : 0]));
+        const probabilities = answer.probabilities ?? Object.fromEntries(levels.map((level) => {
+          if (level === String(low)) return [level, 1 - weightHigh];
+          return [level, level === String(high) ? weightHigh : 0];
+        }));
         answers[id] = answer.bare === true ? ({ type: 'score', score } as (typeof answers)[string]) : { type: 'score', score, probabilities };
         if (answer.confidence !== undefined) confidence[id] = answer.confidence;
         continue;
@@ -168,7 +171,6 @@ export function context(options: {
     attachTranscript: (text) => { transcripts.push(text); }, attachTurns: (seen) => { turns.push(...seen); }, attachScreenshot: async () => 'screenshot',
     budgets: { maxActions: 25, maxModelCalls: options.maxModelCalls ?? 25, remainingMs: () => 60000, actionsUsed: () => 0, recordModelCall: (call) => { usage.push(call ?? {}); }, runTool: (_call, body) => body() },
     ...(options.replayedPrefix === undefined ? {} : { replayedPrefix: options.replayedPrefix }),
-    read: async () => { throw new Error('unexpected style read'); },
   };
   return { ctx, usage, observe, actions, turns, transcripts };
 }

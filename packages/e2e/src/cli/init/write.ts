@@ -75,7 +75,9 @@ export function writeChanges(writes: InitWrites): void {
   }
   for (const skill of writes.skillInstalls) writeSkill(cwd, skill);
   if (writes.skillDirs.length === 0) {
-    clack.log.info(`Skipped the agent skill; agents can still print it with ${execCommand(writes.manager, 'e2e guide')}`);
+    clack.log.info(
+      `Skipped the agent skill; install it later with ${execCommand(writes.manager, 'e2e init --yes --skills .agents/skills,.claude/skills --mcp none')} or read node_modules/e2e/skills/e2e/SKILL.md`,
+    );
   }
   for (const { write, error } of writeAgentInstructions(writes.instructions)) {
     if (error === undefined) clack.log.success(`${write.existing ? 'Updated' : 'Created'} ${write.relative} (e2e skill pointer)`);
@@ -107,7 +109,8 @@ function writeSkill(cwd: string, skill: SkillInstall): void {
     return;
   }
   writeSkillCopy(cwd, skill);
-  const verb = skill.links.length > 0 ? 'Replaced' : skill.existing ? 'Updated' : 'Created';
+  const copyVerb = skill.existing ? 'Updated' : 'Created';
+  const verb = skill.links.length > 0 ? 'Replaced' : copyVerb;
   clack.log.success(`${verb} ${skill.relative}/ (${describeCopy(skill)})`);
 }
 

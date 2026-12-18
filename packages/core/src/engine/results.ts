@@ -3,10 +3,36 @@
  * fails where the engine produced it, not as a missing member later.
  */
 
-import { DEPRECATED_CONTEXT_ALIASES } from '../internal/context-aliases.ts';
-import { EngineError } from './contract.ts';
-import type { EngineExtension, EngineSessionHandle, EngineStorageData } from './index.ts';
+import { isPlainObject } from '../internal/options.ts';
+import { EngineError, KNOWN_LOCATOR_ACTION_KINDS, POINTER_ACTION_KINDS } from './contract.ts';
+import type { Engine, EngineExtension, EngineSessionHandle, EngineStepFactory, EngineStorageData } from './index.ts';
 import type { ViewportIntersection } from './surface.ts';
+
+const ENGINE_FUNCTIONS = ['validate', 'doctor', 'replayProfile', 'provision', 'start'] as const;
+
+/** Why an object is not an `Engine`, or undefined when it is one. */
+export function engineProblem(value: object): string | undefined {
+  const candidate = value as Record<string, unknown>;
+  const name = candidate['name'];
+  if (typeof name !== 'string' || name.trim() === '') return 'engine: name must be a non-empty string';
+  const prefix = `engine "${name}"`;
+  if (typeof candidate['prepare'] === 'function') {
+    return `${prefix}: prepare() is no longer supported on engines. Move resource allocation to provision() and runtime startup to start()`;
+  }
+  for (const key of ['version', 'platform'] as const) {
+    const field = candidate[key];
+    if (typeof field !== 'string' || field.trim() === '') return `${prefix}: ${key} must be a non-empty string`;
+  }
+  for (const key of ENGINE_FUNCTIONS) {
+    if (candidate[key] !== undefined && typeof candidate[key] !== 'function') return `${prefix}: ${key} must be a function`;
+  }
+  return undefined;
+}
+
+/** Structural check for an `Engine` at untyped config, `launch`, and MCP boundaries. */
+export function isEngine(value: unknown): value is Engine {
+  return typeof value === 'object' && value !== null && engineProblem(value) === undefined;
+}
 
 /**
  * What `storage.get` returned, held to `EngineStorageData` at the seam: bytes,
@@ -29,32 +55,55 @@ export function checkStorage(value: EngineStorageData, engineName: string): Engi
 /** An ISO-8601 date and time with a zone, as `Date.prototype.toISOString` and most engines write it. */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
+const EXTENSION_KEYS: readonly string[] = ['context', 'metadata', 'app', 'screen', 'keyboard', 'agentTools'] satisfies readonly (keyof EngineExtension)[];
+
 /** An `extend` result held to its shape, so a wrong one fails where the engine built it, not as a missing member later. */
 export function checkExtension(value: unknown, engineName: string): EngineExtension {
   const invalid = (what: string): never => {
     throw new EngineError('ENGINE_FAILURE', `engine ${engineName}: extend() ${what}`, { retryable: false });
   };
-  if (typeof value !== 'object' || value === null) return invalid('must return an object of { context, metadata, screen, agentTools, aliases }');
-  const { context, metadata, screen, agentTools, aliases } = value as Partial<Record<keyof EngineExtension, unknown>>;
-  if (context !== undefined && !isPlainObject(context)) invalid('context must be a plain object of members');
-  if (metadata !== undefined && !isPlainObject(metadata)) invalid('metadata must be a plain object of facts');
-  if (screen !== undefined && typeof screen !== 'function') invalid('screen must be a function that returns the members of one screen');
-  if (agentTools !== undefined && !isPlainObject(agentTools)) invalid('agentTools must be an object of defineTool values by name');
-  if (aliases !== undefined) {
-    if (!isPlainObject(aliases)) invalid('aliases must be a plain object of deprecated fixtures by name');
-    const known: readonly string[] = DEPRECATED_CONTEXT_ALIASES;
-    for (const [name, alias] of Object.entries(aliases as Record<string, unknown>)) {
-      if (!known.includes(name)) invalid(`aliases.${name} is not a deprecated fixture; aliases takes ${known.join(', ')}`);
-      if (typeof alias !== 'object' || alias === null) invalid(`aliases.${name} must be an object`);
+  if (typeof value !== 'object' || value === null) return invalid('must return an object of { context, metadata, app, screen, keyboard, agentTools }');
+  if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      if (!EXTENSION_KEYS.includes(key)) invalid(`${key} is no hook; extend() returns ${EXTENSION_KEYS.join(', ')}`);
     }
   }
+  const { context, metadata, app, screen, keyboard, agentTools } = value as Partial<Record<keyof EngineExtension, unknown>>;
+  if (context !== undefined && !isPlainObject(context)) invalid('context must be a plain object of members');
+  if (metadata !== undefined && !isPlainObject(metadata)) invalid('metadata must be a plain object of facts');
+  if (app !== undefined && !isPlainObject(app)) invalid('app must be a plain object of members');
+  if (screen !== undefined && typeof screen !== 'function') invalid('screen must be a function that returns the members of one screen');
+  if (keyboard !== undefined && typeof keyboard !== 'function') invalid("keyboard must be a function that returns one screen's keyboard");
+  if (agentTools !== undefined && !isPlainObject(agentTools)) invalid('agentTools must be an object of defineTool values by name');
   return value as EngineExtension;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) return false;
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+/**
+ * Wraps the steps of each screen and keyboard. Every other member is read
+ * off `extension` on each access, so a class-based extension keeps its
+ * getters, their `this` (private fields included), and their late facts.
+ */
+export function withScreenSteps(extension: EngineExtension, wrap: (step: EngineStepFactory) => EngineStepFactory): EngineExtension {
+  const { screen, keyboard } = extension;
+  if (screen === undefined && keyboard === undefined) return extension;
+  // A member the engine left out reads as undefined, as every reader of an extension takes it.
+  const forwarded: { readonly [Key in keyof EngineExtension]-?: EngineExtension[Key] | undefined } = {
+    get context() {
+      return extension.context;
+    },
+    get metadata() {
+      return extension.metadata;
+    },
+    get agentTools() {
+      return extension.agentTools;
+    },
+    get app() {
+      return extension.app;
+    },
+    screen: screen === undefined ? undefined : (shown, step) => screen.call(extension, shown, wrap(step)),
+    keyboard: keyboard === undefined ? undefined : (core, step) => keyboard.call(extension, core, wrap(step)),
+  };
+  return forwarded as EngineExtension;
 }
 
 /**
@@ -82,15 +131,21 @@ const CAPABILITY_GROUPS = ['actions', 'pointerActions', 'keyboard', 'screens', '
 /**
  * What is wrong with the members an opened handle declares, or undefined:
  * a member that comes with another (`perform` with `actions`, `performAt`
- * with `pointerActions`, video's start with its stop) and a group missing a
- * required method. Read once at open, so a half-declared capability fails
+ * with `pointerActions`, video's start with its stop, viewport geometry with
+ * `locate`), a group missing a required method, and an action kind the
+ * contract does not know. Read once at open, so a half-declared capability fails
  * there and not at its first use.
  */
 export function handleShapeProblem(handle: EngineSessionHandle): string | undefined {
+  if ('restart' in handle && typeof handle.restart === 'function') return 'declares the removed restart hook. Implement openApp(options, call) and handle options?.restart instead';
   const fn = (value: unknown): boolean => typeof value === 'function';
   for (const name of CAPABILITY_GROUPS) {
     const group: unknown = handle[name];
     if (group !== undefined && (typeof group !== 'object' || group === null)) return `declares ${name} as ${group === null ? 'null' : typeof group}, not an object`;
+  }
+  for (const name of ['logs', 'errors', 'domClasses'] as const) {
+    const flag: unknown = handle[name];
+    if (flag !== undefined && typeof flag !== 'boolean') return `declares ${name} as ${flag === null ? 'null' : typeof flag}, not a boolean`;
   }
   const kinds = (declared: { readonly kinds?: unknown } | undefined): boolean => Array.isArray(declared?.kinds) && declared.kinds.length > 0;
   const pairs: readonly (readonly [boolean, boolean, string])[] = [
@@ -101,6 +156,10 @@ export function handleShapeProblem(handle: EngineSessionHandle): string | undefi
   for (const [one, other, rule] of pairs) if (one !== other) return `must ${rule}`;
   if (handle.perform !== undefined && (!fn(handle.perform) || !kinds(handle.actions))) return 'must give perform with a non-empty actions.kinds';
   if (handle.performAt !== undefined && (!fn(handle.performAt) || !kinds(handle.pointerActions))) return 'must give performAt with a non-empty pointerActions.kinds';
+  const unknownAction = unknownKind(handle.actions?.kinds, KNOWN_LOCATOR_ACTION_KINDS);
+  if (unknownAction !== undefined) return `declares actions.kinds with an unknown kind ${describeKind(unknownAction.kind)}`;
+  const unknownPointer = unknownKind(handle.pointerActions?.kinds, POINTER_ACTION_KINDS);
+  if (unknownPointer !== undefined) return `declares pointerActions.kinds with an unknown kind ${describeKind(unknownPointer.kind)}`;
   const groups: readonly (readonly [string, object | undefined, readonly string[]])[] = [
     ['keyboard', handle.keyboard, ['type', 'press']],
     ['screens', handle.screens, ['list', 'focus', 'close']],
@@ -111,6 +170,29 @@ export function handleShapeProblem(handle: EngineSessionHandle): string | undefi
     const missing = group === undefined ? undefined : required.find((method) => !fn((group as Record<string, unknown>)[method]));
     if (missing !== undefined) return `declares ${name} without ${name}.${missing}()`;
   }
+  for (const key of ['open', 'url', 'title'] as const) {
+    if (handle.screens?.[key] !== undefined && !fn(handle.screens[key])) return `declares screens.${key} as a non-function`;
+  }
   if (handle.screens !== undefined && !fn(handle.observe)) return 'declares screens without observe';
+  if (handle.artifacts?.startVideo !== undefined && (!fn(handle.artifacts.startVideo) || !fn(handle.artifacts.stopVideo))) return 'must give artifacts.startVideo and stopVideo as functions';
+  if (handle.measureViewportIntersection !== undefined) {
+    if (!fn(handle.measureViewportIntersection)) return 'declares measureViewportIntersection as a non-function';
+    if (!fn(handle.locate)) return 'declares measureViewportIntersection without locate';
+  }
   return undefined;
+}
+
+/** The first entry of `declared` that is not one of `known`, boxed so an `undefined` entry or sparse hole is still reported. */
+function unknownKind(declared: readonly unknown[] | undefined, known: readonly string[]): { readonly kind: unknown } | undefined {
+  if (declared === undefined) return undefined;
+  for (let index = 0; index < declared.length; index += 1) {
+    const kind = declared[index];
+    if (typeof kind !== 'string' || !known.includes(kind)) return { kind };
+  }
+  return undefined;
+}
+
+/** Formats an invalid action kind for open-time handle diagnostics. */
+function describeKind(kind: unknown): string {
+  return typeof kind === 'string' ? `"${kind}"` : `of type ${typeof kind}`;
 }

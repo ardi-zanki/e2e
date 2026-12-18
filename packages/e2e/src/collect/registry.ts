@@ -5,24 +5,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testCaseBrand } from '@e2e-dev/core/lib/internal/brands';
 import { describeValue } from '@e2e-dev/core/lib/config/validate';
-import { isRecordingMode, legacyTraceSpelling, RECORDING_MODES } from '@e2e-dev/core/lib/internal/recording-modes';
+import { isRecordingMode, legacyTraceSpelling, RECORDING_MODES } from '../run/recording-modes.ts';
 import { CollectionError } from '@e2e-dev/core/lib/internal/errors';
 import { MAX_TIMER_MS } from '@e2e-dev/core/lib/internal/time';
 import { validateTitle } from '@e2e-dev/core/lib/internal/ids';
 import { realmSlot } from '@e2e-dev/core/lib/internal/realm-slot';
 import { registrarModuleSlot } from '../internal/registrar-modules.ts';
-import { expectedFailureOption, markRunningTestExpectedToFail } from '@e2e-dev/core/lib/internal/expected-failure';
-import { setRunningTestTimeout, slowRunningTest } from '@e2e-dev/core/lib/internal/test-timeout';
-import { runTestStep } from '@e2e-dev/core/lib/internal/test-step';
+import { expectedFailureOption, markRunningTestExpectedToFail } from '../internal/expected-failure.ts';
+import { setRunningTestTimeout, slowRunningTest } from '../internal/test-timeout.ts';
+import { runTestStep } from '../internal/test-step.ts';
 import { fixmeReason, parseModifierCall, skipRunningTest } from '../internal/skip.ts';
 import { formatEachTitle, readRows } from './each.ts';
-import { unknownKeyMessage } from '@e2e-dev/core/lib/internal/options';
+import { isPlainObject, unknownKeyMessage } from '@e2e-dev/core/lib/internal/options';
 import type { SourceLocation } from '@e2e-dev/core/lib/internal/source';
 import { fixtureNames, type FixtureUserFn } from './fixture-names.ts';
 import { checkDeclaredFixtures, describeFixture, describeUser } from './fixture-plan.ts';
 import { evaluatingModule } from './evaluating-module.ts';
 import { fixtureIdentities } from './fixture-identity.ts';
 import { checkParallel, checkParallelNesting, configuredParallel } from './parallel.ts';
+import type { Engine } from '@e2e-dev/core/lib/engine/index';
+import type { FixtureScope, TestFixtures } from '../types/fixtures.ts';
+import type { ConfigBase, ConfigFixtures, FixtureFn, InferredConfig, WorkerFixtures } from '../types/fixtures.ts';
+import { displayPath } from '@e2e-dev/core/lib/internal/paths';
+import { configSourceOf, type ActiveConfigContext } from '../config/config-identity.ts';
 import type {
   DescribeAPI,
   DescribeConfigureOptions,
@@ -30,15 +35,13 @@ import type {
   DescribeRegistrar,
   EachFn,
   EachRegistrar,
-  FixtureFn,
-  FixtureScope,
   SetupOptions,
   TestAPI,
   TestCase,
   TestHookFn,
   TestOptions,
   TestRegistrar,
-} from '@e2e-dev/core/lib/types';
+} from '../types/test.ts';
 
 export interface GroupNode {
   readonly title: string;
@@ -171,6 +174,7 @@ class Collector {
     moduleFile: string | undefined,
     /** Rewrites a registered secret value in a title to its marker. */
     private readonly redactTitle: (title: string) => string,
+    readonly activeConfig?: ActiveConfigContext,
   ) {
     this.moduleFile = moduleFile === undefined ? undefined : realPath(moduleFile);
   }
@@ -212,7 +216,8 @@ class Collector {
    * Registers one test. Its fixtures are the ones `fn` names in its first
    * parameter, unless `namedBy` says which function and parameter name them:
    * a `test.each` row runs a wrapper, and the body it wraps takes the
-   * fixtures after the row.
+   * fixtures after the row. `frames` is the stack its source is read from,
+   * when the caller already chose it (`rowFrames`).
    */
   registerTest(
     kind: 'test' | 'setup',
@@ -223,6 +228,7 @@ class Collector {
     fn: TestBody,
     fixtures: readonly FixtureDefinition[],
     namedBy?: { readonly fn: FixtureUserFn; readonly position: number },
+    frames?: readonly SourceLocation[],
   ): TestCase {
     this.assertOpen(kind === 'setup' ? 'test.setup()' : 'test()');
     const normalizedTitle = this.title(title);
@@ -252,7 +258,7 @@ class Collector {
     }
     validateTestOptions(options, this.currentGroup, kind);
     const titlePath = [...groupTitles(this.currentGroup), normalizedTitle];
-    const source = captureSource(this.moduleFile);
+    const source = captureSource(this.moduleFile, frames);
     const registered: RegisteredTest = {
       kind,
       title: normalizedTitle,
@@ -413,6 +419,7 @@ const TEST_OPTION_KEYS: readonly string[] = Object.keys({
   agent: true,
   trace: true,
   video: true,
+  failOnAppError: true,
 } satisfies Record<keyof TestOptions, true>);
 
 /** The keys `test.setup()` takes beside `sessions`, which registration lifts out first. */
@@ -426,6 +433,7 @@ const SETUP_OPTION_KEYS: readonly string[] = Object.keys({
   agent: true,
   trace: true,
   video: true,
+  failOnAppError: true,
 } satisfies Record<Exclude<keyof SetupOptions, 'sessions'>, true>);
 
 /** The keys `test.describe()` takes. */
@@ -443,6 +451,7 @@ const DESCRIBE_OPTION_KEYS: readonly string[] = Object.keys({
   agent: true,
   trace: true,
   video: true,
+  failOnAppError: true,
   serial: true,
   parallel: true,
   only: true,
@@ -464,6 +473,9 @@ function validateCommonOptions(options: TestOptions | DescribeOptions, label: st
   if (unknown !== undefined) throw new CollectionError(unknown);
   if (options.only !== undefined && typeof options.only !== 'boolean') {
     throw new CollectionError(`${label}: only must be true or false, got ${describeValue(options.only)}`);
+  }
+  if (options.failOnAppError !== undefined && typeof options.failOnAppError !== 'boolean') {
+    throw new CollectionError(`${label}: failOnAppError must be true or false, got ${describeValue(options.failOnAppError)}`);
   }
   if (options.timeout !== undefined) {
     if (!Number.isSafeInteger(options.timeout) || options.timeout <= 0) {
@@ -542,7 +554,7 @@ function validateTargetsOption(targets: unknown, label: string): void {
 
 /**
  * `sessions` lists the saved sessions the test starts more contexts from
- * (`context.create({ session })`), by the names setup tests declare.
+ * (`launch({ session })`), by the names setup tests declare.
  */
 function validateSessionsOption(sessions: unknown, label: string): void {
   if (!Array.isArray(sessions)) {
@@ -667,11 +679,12 @@ export async function collectModule(
   load: () => Promise<unknown>,
   moduleFile?: string,
   redactTitle: (title: string) => string = (title) => title,
+  activeConfig?: ActiveConfigContext,
 ): Promise<ModuleRegistration> {
   if (collectorSlot.get(globalThis) !== undefined) {
     throw new CollectionError('collection is already in progress');
   }
-  const collector = new Collector(moduleFile, redactTitle);
+  const collector = new Collector(moduleFile, redactTitle, activeConfig);
   collectorSlot.set(globalThis, collector);
   try {
     await load();
@@ -748,18 +761,41 @@ function stackLocations(): SourceLocation[] {
  * whether source maps relocate them to `src/` or not, and an installed
  * package's frames are never a test's location.
  */
-function captureSource(moduleFile: string | undefined): SourceLocation | undefined {
+function captureSource(moduleFile: string | undefined, frames: readonly SourceLocation[] = userFrames()): SourceLocation | undefined {
   reportRegistrar(moduleFile);
   let inModule: SourceLocation | undefined;
   let outsideModule: SourceLocation | undefined;
-  for (const location of stackLocations()) {
+  for (const location of frames) {
     const { file } = location;
-    if (RUNNER_ROOTS.some((root) => file.startsWith(root)) || file.startsWith('node:')) continue;
     const own = moduleFile !== undefined && (file === moduleFile || realPath(file) === moduleFile);
     if (own) inModule ??= location;
     else if (!NODE_MODULES_SEGMENT.test(file)) outsideModule ??= location;
   }
   return inModule ?? outsideModule;
+}
+
+/** The current stack without the runner's own frames and Node.js's. */
+function userFrames(): SourceLocation[] {
+  return stackLocations().filter(({ file }) => !RUNNER_ROOTS.some((root) => file.startsWith(root)) && !file.startsWith('node:'));
+}
+
+/**
+ * The frames a `test.each` or `test.for` row reads its source from. V8 and
+ * JavaScriptCore place `test.each(rows)(title, fn)` at its second call, the
+ * `])(` line of a table that wraps; the rows take the table's own call,
+ * `opened`, when both calls come from the same function call in the same
+ * file. A table made in a helper or another module keeps the second call's.
+ */
+function rowFrames(opened: readonly SourceLocation[]): readonly SourceLocation[] {
+  const frames = userFrames();
+  const [opening, ...openingCallers] = opened;
+  const [call, ...callers] = frames;
+  if (opening === undefined || call === undefined || opening.file !== call.file) return frames;
+  const sameCallers = callers.length === openingCallers.length && callers.every(({ file, line, column }, index) => {
+    const other = openingCallers[index]!;
+    return file === other.file && line === other.line && column === other.column;
+  });
+  return sameCallers ? [opening, ...callers] : frames;
 }
 
 /**
@@ -798,13 +834,7 @@ function validateFixtureDefinitions(
   definitions: unknown,
   chain: readonly FixtureDefinition[],
 ): FixtureDefinition[] {
-  if (
-    typeof definitions !== 'object' ||
-    definitions === null ||
-    Array.isArray(definitions) ||
-    (Object.getPrototypeOf(definitions) !== Object.prototype &&
-      Object.getPrototypeOf(definitions) !== null)
-  ) {
+  if (Array.isArray(definitions) || !isPlainObject(definitions)) {
     throw new CollectionError(
       'test.extend() takes a plain object of fixture definitions, one function per fixture name',
     );
@@ -843,19 +873,39 @@ function fixtureDefinition(name: string, entry: unknown): Pick<FixtureDefinition
   return { fn: entry[0] as FixtureFn<object, unknown>, scope: scope as FixtureScope | undefined, auto };
 }
 
+/** Explicit modifiers override the test's own skip setting, preserving its reason for a conditional skip. */
+function registrationMode(skip: boolean | 'fixme' | 'todo' | undefined, given: TestOptions): { mode: TestMode; options: TestOptions } {
+  if (typeof skip === 'string') {
+    return { mode: skip, options: { ...given, skip: skip === 'fixme' ? fixmeReason() : 'todo' } };
+  }
+  if (skip === true) {
+    const reason = typeof given.skip === 'string' && given.skip !== '' ? given.skip : true;
+    return { mode: 'skip', options: { ...given, skip: reason } };
+  }
+  return { mode: given.skip ? 'skip' : 'normal', options: given };
+}
+
 /**
  * One `test` object per fixture chain. Every registration made through it
  * records the chain, so an attempt knows which fixtures it can set up; the
  * shared `test` is the empty chain.
  */
-function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
+function createTestAPI(
+  chain: readonly FixtureDefinition[],
+  checkConfig?: (collector: Collector) => void,
+): TestAPI {
+  const activeCollector = (api: string): Collector => {
+    const collector = requireCollector(api);
+    checkConfig?.(collector);
+    return collector;
+  };
   /**
    * Registers one `test()` call. `api` names the caller in errors. A `skip`
    * condition comes from `skipIf`, `runIf`, or `skip`: when true, the test is
    * skipped, keeping any reason its `skip` option gives. `fixme` and `todo`
    * use their own skip cause and reason. Any registered skip rejects a test
    * in a serial group, so a file collects the same on every platform.
-   * `namedBy` is passed on to `registerTest`.
+   * `namedBy` and `frames` are passed on to `registerTest`.
    */
   const registerOne = (
     api: string,
@@ -864,23 +914,17 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
     given: TestOptions,
     fn: TestBody,
     namedBy?: { readonly fn: FixtureUserFn; readonly position: number },
+    frames?: readonly SourceLocation[],
   ): TestCase => {
-    const collector = requireCollector(api);
+    const collector = activeCollector(api);
     if (skip !== undefined && collector.inSerialGroup) {
       throw new CollectionError(
         `${api} cannot be used inside a serial group, which skips as one unit; ` +
           'set skip on the serial describe instead',
       );
     }
-    const options = typeof skip === 'string'
-      ? { ...given, skip: skip === 'fixme' ? fixmeReason() : 'todo' }
-      : skip === true
-        ? { ...given, skip: typeof given.skip === 'string' ? given.skip : true }
-        : given;
-    const mode: TestMode = typeof skip === 'string'
-      ? skip
-      : options.skip !== undefined && options.skip !== false ? 'skip' : 'normal';
-    return collector.registerTest('test', mode, title, options, [], fn, chain, namedBy);
+    const { mode, options } = registrationMode(skip, given);
+    return collector.registerTest('test', mode, title, options, [], fn, chain, namedBy, frames);
   };
   /** The `test()` call forms. */
   const registrar = (api: string, skip?: boolean | 'fixme'): TestRegistrar<object> => (
@@ -888,7 +932,7 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
     optionsOrFn: TestOptions | TestBody,
     maybeFn?: TestBody,
   ): TestCase => {
-    requireCollector(api);
+    activeCollector(api);
     const { options, fn } = normalizeArgs(optionsOrFn, maybeFn);
     return registerOne(api, skip, title, options, fn);
   };
@@ -904,14 +948,16 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
   const eachRegistrar = (api: string, rows: readonly unknown[], spread: boolean): EachRegistrar<unknown[]> => {
     // Array.from, not every: a hole in the rows is a row too, `undefined`.
     const spreadRows = spread && Array.from(rows).every((row) => Array.isArray(row));
+    const opened = userFrames();
     return (
       title: string,
       optionsOrFn: TestOptions | EachFn<unknown[]>,
       maybeFn?: EachFn<unknown[]>,
     ): readonly TestCase[] => {
-      requireCollector(api);
+      activeCollector(api);
       const { options, fn: body } = normalizeArgs(optionsOrFn, maybeFn);
       if (typeof body !== 'function') throw new CollectionError('test body must be a function');
+      const frames = rowFrames(opened);
       return Array.from(rows, (row, index) => {
         const args: unknown[] = spreadRows ? [...(row as unknown[])] : [row];
         const rowTitle = typeof title === 'string' ? formatEachTitle(title, row, index) : title;
@@ -919,7 +965,7 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
         return registerOne(api, undefined, rowTitle, options, (fixtures) => body(...args, fixtures), {
           fn: body,
           position: args.length,
-        });
+        }, frames);
       });
     };
   };
@@ -937,7 +983,7 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
     const given = typeof optionsOrBody === 'function' ? {} : optionsOrBody;
     const body = typeof optionsOrBody === 'function' ? optionsOrBody : maybeBody;
     if (body === undefined) throw new CollectionError('describe body function is required');
-    const collector = requireCollector(api);
+    const collector = activeCollector(api);
     // Non-object options reach validation untouched, exactly as describe() passes them.
     const marks = mark !== undefined && typeof given === 'object' && given !== null ? mark : undefined;
     if (marks === 'fail' && given.fail !== undefined) {
@@ -951,7 +997,7 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
   const describe: DescribeAPI = Object.assign(groupRegistrar('describe()', undefined), {
     fail: groupRegistrar('describe.fail()', 'fail'),
     only: groupRegistrar('describe.only()', 'only'),
-    configure: (options: DescribeConfigureOptions): void => requireCollector('describe.configure()').configure(options),
+    configure: (options: DescribeConfigureOptions): void => activeCollector('describe.configure()').configure(options),
   });
 
   const api: TestAPI = Object.assign(testFunction, {
@@ -980,7 +1026,7 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
     fail(first?: string | boolean, second?: TestBody | string): TestCase | undefined {
       const call = parseModifierCall(first, second);
       if (call.kind === 'register') {
-        return requireCollector('test.fail()').registerTest('test', 'normal', call.title, { fail: true }, [], call.fn as TestBody, chain);
+        return activeCollector('test.fail()').registerTest('test', 'normal', call.title, { fail: true }, [], call.fn as TestBody, chain);
       }
       markRunningTestExpectedToFail(call.condition, call.reason);
       return undefined;
@@ -1011,40 +1057,69 @@ function createTestAPI(chain: readonly FixtureDefinition[]): TestAPI {
       return eachRegistrar('test.for()', readRows('test.for()', rows), false);
     },
     only(title: string, fn: TestBody): TestCase {
-      return requireCollector('test.only()').registerTest('test', 'normal', title, { only: true }, [], fn, chain);
+      return activeCollector('test.only()').registerTest('test', 'normal', title, { only: true }, [], fn, chain);
     },
     setup(title: string, options: SetupOptions, fn: TestBody): TestCase {
       if (options === undefined || !Array.isArray(options.sessions)) {
         throw new CollectionError('test.setup() requires a static sessions list');
       }
       const { sessions, ...rest } = options;
-      return requireCollector('test.setup()').registerTest('setup', 'normal', title, rest, sessions, fn, chain);
+      return activeCollector('test.setup()').registerTest('setup', 'normal', title, rest, sessions, fn, chain);
     },
     describe,
     beforeEach(fn: TestBody): void {
-      requireCollector('beforeEach()').registerHook({ kind: 'beforeEach', fn, fixtures: chain });
+      activeCollector('beforeEach()').registerHook({ kind: 'beforeEach', fn, fixtures: chain });
     },
     afterEach(fn: TestBody): void {
-      requireCollector('afterEach()').registerHook({ kind: 'afterEach', fn, fixtures: chain });
+      activeCollector('afterEach()').registerHook({ kind: 'afterEach', fn, fixtures: chain });
     },
     beforeAll(fn: TestBody): void {
-      requireCollector('beforeAll()').registerHook({ kind: 'beforeAll', fn, fixtures: chain });
+      activeCollector('beforeAll()').registerHook({ kind: 'beforeAll', fn, fixtures: chain });
     },
     afterAll(fn: TestBody): void {
-      requireCollector('afterAll()').registerHook({ kind: 'afterAll', fn, fixtures: chain });
+      activeCollector('afterAll()').registerHook({ kind: 'afterAll', fn, fixtures: chain });
     },
     // Without definitions this is a type-only refinement: contributed
     // fixtures resolve from the engine at runtime, so the same object serves.
     // With definitions it is a new object, so the shared `test` never changes.
     extend(definitions?: unknown): TestAPI {
       if (definitions === undefined) return api;
-      return createTestAPI([...chain, ...validateFixtureDefinitions(definitions, chain)]);
+      return createTestAPI([...chain, ...validateFixtureDefinitions(definitions, chain)], checkConfig);
     },
   }) as TestAPI;
   return api;
 }
 
 export const test: TestAPI = createTestAPI([]);
+
+/**
+ * Returns a `test` API tied to `config`, typed with each target's `context`,
+ * `screen`, `app`, and configured `services`. Write the config with
+ * `defineConfig` or `as const satisfies E2EConfig` so its target types are
+ * inferred; engine-specific members live on `context` and narrow via
+ * `context.platform`, `platform`, or the test's `platforms` option. Chain
+ * `.extend(...)` on the result to add custom fixtures.
+ */
+export function createTest<
+  const Config extends { readonly targets: readonly { readonly engine: Engine }[] } & InferredConfig<Config>,
+>(
+  config: Config,
+): TestAPI<
+  ConfigBase<TestFixtures, Config> & ConfigFixtures<Config, 'test'>,
+  ConfigBase<WorkerFixtures, Config> & ConfigFixtures<Config, 'worker'>
+> {
+  const checkConfig = (collector: Collector): void => {
+    const active = collector.activeConfig;
+    if (active?.configPath === undefined) return;
+    const passedPath = configSourceOf(config);
+    if (passedPath !== undefined && realPath(passedPath) === realPath(active.configPath)) return;
+    const loaded = displayPath(active.projectRoot, active.configPath);
+    throw new CollectionError(
+      `a fixture created with createTest(config) does not match ${loaded}; run with the config file it imports, import it with a plain path, and restart a process that already hit this error (or keep variants in one config)`,
+    );
+  };
+  return createTestAPI([], checkConfig).extend<{}, {}, Config>();
+}
 
 /**
  * `test.describe` and the hooks as top-level imports. The per-test hooks

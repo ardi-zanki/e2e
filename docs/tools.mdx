@@ -71,7 +71,7 @@ is sent as written. See
 ## Pass a tool to one call
 
 To offer a tool to a single step, pass it in the `tools` of that
-`agent.act` call. It's available from `e2e` 0.27.0:
+`agent.act` call:
 
 ```ts
 await agent.act('seed the cart with SKU {sku}, then check out', {
@@ -96,14 +96,13 @@ Read-only tools passed here replay like configured tools in
 | Annotation | Meaning |
 | --- | --- |
 | `mutates: true` | Changes state. The call takes a slot of the step's action budget before it runs, failed or not, and runs in order with the other actions. The [replay cache](/cache) can't replay it, so the agent runs that part of the step live. |
-| `mutates: false` | Read-only. Runs without an action slot and may observe the screen or read node properties. A [cached run](#cached-runs) runs it again. |
+| `mutates: false` | Read-only. Runs without an action slot and may observe the screen. A [cached run](#cached-runs) runs it again. |
 | `platforms: ['ios', 'android']` | Offers the tool only on those platforms. Omit it to offer the tool on every target. |
 
 ## Cached runs
 
 A step that calls a read-only tool (`mutates: false`) can replay from the
-[cache](/cache#limits-and-gaps) without calling the model. Available from
-`e2e` 0.27.0. Earlier releases skip read-only tools during replay.
+[cache](/cache#limits-and-gaps) without calling the model.
 
 On replay, e2e runs the tool again with the recorded input and compares the new
 output with the recorded one. If the output matches, replay continues,
@@ -189,7 +188,7 @@ To keep a read-only tool replayable:
 ## Use a service from a tool
 
 To call a [service](/services) from a tool, make the `tools` entry a function.
-It's available from `e2e` 0.27.0. The function receives your config's
+The function receives your config's
 `services` and returns the tool:
 
 ```ts title="e2e.config.ts"
@@ -299,42 +298,6 @@ const captureEvidence = defineTool(
 - A [cached run](#cached-runs) runs this tool again, and the `evidence` ID
   it returns changes on every run, so replay stops there. Return a stable
   value, such as `{ saved: true }`, to keep the step replaying.
-
-## Read a node's computed style
-
-In a read-only tool, use `context.read` to measure a listed node's rendered
-style on the web engine:
-
-```ts
-const context = getToolContext(executionOptions);
-await context.observe();
-const result = await context.read({ id: nodeId }, {
-  style: ['color', 'font-weight', 'visibility', 'opacity'],
-});
-return result.style;
-```
-
-Pass the node's ID from the newest observation. The result contains only
-requested properties, with secret values redacted as in the tree.
-Values use the browser's computed CSS format, such as `rgb(255, 0, 0)` for red.
-
-Request properties from the [computed-style allow-list](/reference/engine#rendered-node-properties).
-Custom properties, generated content, selectors, and page code are rejected.
-
-Reads use the step's deadline and run in order with observations and actions,
-without taking an action slot. They measure the current value on the original
-element, and do not refresh the observation or wait for a value to change.
-Computed `visibility` and `opacity` describe the element's CSS, not whether
-another element covers it or an ancestor makes it invisible.
-
-| Error | When |
-| --- | --- |
-| `POLICY_DENIED` | A `mutates: true` tool calls `read`, or the engine has no `readStyle` method, as with the mobile engine. |
-| `INVALID_ARGUMENT` | The options or property names are invalid. |
-| `LOCATOR_NOT_FOUND` | No semantic observation exists, the latest one does not list the ID, or the element detached. Observe again before reading. |
-| `STEP_TIMEOUT` | The read exhausted the step's remaining time, including an engine timeout at the deadline. Catching the read error cannot make the step pass. |
-
-Use `platforms` on a test to skip targets without style reads.
 
 ## Device toolkits
 

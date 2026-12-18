@@ -429,10 +429,17 @@ function GesturesSection() {
   );
 }
 
+/** The initial read can arrive before the network reports a connection state. */
+function connectionLabel(connected: boolean | undefined): string {
+  if (connected === undefined) return "unknown";
+  return connected ? "connected" : "disconnected";
+}
+
 /**
  * What the device tells the app: the network state as it changes, the
- * position a button reads, and a biometric prompt a button raises. Each line
- * is the readback for one `device` fixture method that has no other surface.
+ * locale it launched in, the position a button reads, and a biometric prompt
+ * a button raises. Each line is the readback for one `device` fixture method
+ * that has no other surface.
  */
 function DeviceSection() {
   const network = useNetworkState();
@@ -486,14 +493,16 @@ function DeviceSection() {
     }
   };
 
-  const connected = network.isConnected === undefined ? "unknown" : network.isConnected ? "connected" : "disconnected";
   return (
     <View style={styles.section}>
       <Text testID="network-state" style={styles.status}>
-        network: {connected}
+        network: {connectionLabel(network.isConnected)}
       </Text>
       <Text testID="network-type" style={styles.status}>
         network type: {(network.type ?? "unknown").toLowerCase()}
+      </Text>
+      <Text testID="locale" style={styles.status}>
+        locale: {Intl.DateTimeFormat().resolvedOptions().locale}
       </Text>
       <View style={styles.row}>
         <TouchableOpacity testID="read-location" accessibilityRole="button" style={styles.button} onPress={() => void readLocation()}>

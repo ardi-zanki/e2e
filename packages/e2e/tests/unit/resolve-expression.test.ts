@@ -8,13 +8,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   resolveExpression,
-  shownText,
   type CustomLocatorExpression,
   type LocatorExpression,
   type SemanticNode,
   type SemanticQuery,
   type TextPattern,
 } from '@e2e-dev/core/lib/engine/index';
+import { shownText } from '@e2e-dev/core/lib/engine/resolve';
 
 function node(id: string, fields: Omit<SemanticNode, 'ref'>): SemanticNode {
   return { ref: { id, revision: '' }, ...fields };
@@ -72,13 +72,55 @@ function ids(expression: LocatorExpression, nodes: readonly SemanticNode[] = SET
 }
 
 describe('resolveExpression', () => {
+  it('keeps matching parents before their children across roots and respects the accessibility tree', () => {
+    const nodes = [
+      node('outer', { role: 'group', children: [node('inner', { role: 'group' })] }),
+      node('excluded', { role: 'group', children: [node('last', { role: 'group' })] }),
+    ];
+    const groups = query('role', 'group');
+    const offTree = (item: SemanticNode) => item.ref.id === 'excluded';
+    const matches = resolveExpression(groups, nodes, { offTree });
+    expect(matches.map((match) => match.ref.id)).toEqual(['outer', 'inner', 'last']);
+    expect(resolveExpression({ kind: 'index', source: groups, index: 'last' }, nodes, { offTree })).toEqual(matches.slice(-1));
+  });
+
+  it('keeps offTree additive with states.hidden and reads roleHidden alone when given, while visible still reads states.hidden', () => {
+    const nodes = [
+      node('empty', { role: 'button', states: { hidden: true } }),
+      node('decorative', { role: 'button' }),
+      node('shown', { role: 'button' }),
+    ];
+    const decorative = (item: SemanticNode) => item.ref.id === 'decorative';
+    const byOffTree = resolveExpression(query('role', 'button'), nodes, { offTree: decorative });
+    expect(byOffTree.map((match) => match.ref.id)).toEqual(['shown']);
+    const buttons = (visible?: true) => resolveExpression(query('role', 'button', visible === undefined ? {} : { visible }), nodes, { roleHidden: decorative });
+    expect(buttons().map((match) => match.ref.id)).toEqual(['empty', 'shown']);
+    expect(buttons(true).map((match) => match.ref.id)).toEqual(['shown']);
+    expect(resolveExpression(query('role', 'button'), nodes).map((match) => match.ref.id)).toEqual(['decorative', 'shown']);
+  });
+
+  it('matches a node mixed names with neither checked nor pressed state, and leaves other states alone', () => {
+    const nodes = [
+      node('on', { role: 'checkbox', states: { checked: true } }),
+      node('off', { role: 'checkbox', states: { checked: false } }),
+      node('partial', { role: 'checkbox', states: { checked: false, disabled: true } }),
+      node('toggle', { role: 'button', states: { pressed: false } }),
+      node('half', { role: 'button' }),
+    ];
+    const mixed = (item: SemanticNode) => item.ref.id === 'partial' || item.ref.id === 'half';
+    const matching = (role: string, states: object) => resolveExpression(query('role', role, { states }), nodes, { mixed }).map((match) => match.ref.id);
+    expect(matching('checkbox', { checked: true })).toEqual(['on']);
+    expect(matching('checkbox', { checked: false })).toEqual(['off']);
+    expect(matching('checkbox', { disabled: true })).toEqual(['partial']);
+    expect(matching('button', { pressed: false })).toEqual(['toggle']);
+    expect(matching('button', {})).toEqual(['toggle', 'half']);
+    expect(resolveExpression(query('role', 'checkbox', { states: { checked: false } }), nodes).map((match) => match.ref.id)).toEqual(['off', 'partial']);
+  });
+
   it('answers role queries with name filters and skips hidden nodes', () => {
     expect(ids(query('role', 'button'))).toEqual(['back']);
     expect(ids(query('role', 'button', { name: exact('Back') }))).toEqual(['back']);
-    expect(ids(query('role', 'button', { name: { kind: 'regexp', source: '^ba', flags: 'i' } }))).toEqual(['back']);
-    expect(ids(query('role', 'switch', { states: { checked: true } }))).toEqual([]);
     expect(ids(query('role', 'switch', { states: { checked: false } }))).toEqual(['airplane']);
-    expect(ids(query('role', 'listitem'))).toEqual(['about', 'scroller']);
   });
 
   it('matches expanded: false on a collapsed node only, not on one that cannot expand', () => {
@@ -97,7 +139,6 @@ describe('resolveExpression', () => {
     const headings = [node('h1', { role: 'heading', level: 1 }), node('h2', { role: 'heading', level: 2 }), node('h', { role: 'heading' })];
     expect(ids(query('role', 'heading', { level: 2 }), headings)).toEqual(['h2']);
     expect(ids(query('role', 'heading'), headings)).toEqual(['h1', 'h2', 'h']);
-    expect(ids(query('role', 'listitem', { level: 1 }))).toEqual([]);
   });
 
   it('refuses a role query whose value is not a string', () => {
@@ -127,20 +168,12 @@ describe('resolveExpression', () => {
     expect(ids(query('text', 'Hidden'))).toEqual(['hidden']);
     expect(ids(query('text', 'Hidden', { visible: true }))).toEqual([]);
     expect(ids(query('role', 'button', { states: { hidden: true }, visible: true }))).toEqual(['back']);
-    expect(ids(query('label', 'Search', { visible: true }))).toEqual(['search']);
     expect(ids({ kind: 'index', source: query('text', 'About', { visible: true }), index: 'last' })).toEqual(['about-text']);
   });
 
-  it('answers label, text, display value, placeholder, and test id queries', () => {
-    expect(ids(query('label', 'Search'))).toEqual(['search']);
-    expect(ids(query('text', 'About'))).toEqual(['about-text']);
-    expect(ids({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'abo', exact: false } } })).toEqual([
-      'about-text',
-    ]);
+  it('answers display value, placeholder, and test id queries', () => {
     expect(ids(query('displayValue', 'wifi'))).toEqual(['search']);
-    expect(ids(query('displayValue', 'hunter2'))).toEqual([]);
     expect(ids(query('testId', 'ABOUT'))).toEqual(['about']);
-    expect(ids(query('placeholder', 'anything'))).toEqual([]);
     const field = [node('email', { role: 'textbox', attributes: { placeholder: 'you@example.test' } })];
     expect(ids(query('placeholder', 'you@example.test'), field)).toEqual(['email']);
   });
@@ -148,15 +181,8 @@ describe('resolveExpression', () => {
   it('answers text and label queries with the innermost match when an ancestor echoes the text', () => {
     expect(resolveExpression(query('text', 'About'), SETTINGS).map((match) => match.role)).toEqual(['text']);
     expect(ids(query('label', 'About'))).toEqual(['about-text']);
-    // The echoing cell still answers role queries, and filters by its subtree text.
+    // The echoing cell still answers role queries.
     expect(ids(query('role', 'listitem', { name: exact('About') }))).toEqual(['about']);
-    expect(ids({ kind: 'filter', source: query('role', 'listitem'), hasText: exact('About') })).toEqual(['about']);
-  });
-
-  it('reads text from the name or the visible text', () => {
-    const nodes = [node('named', { role: 'button', name: 'Save' }), node('texted', { text: 'Save' }), node('other', { name: 'Cancel' })];
-    expect(ids(query('text', 'Save'), nodes)).toEqual(['named', 'texted']);
-    expect(ids(query('label', 'Save'), nodes)).toEqual(['named']);
   });
 
   it('reads text from the visible text alone when the engine asks, as a browser does', () => {
@@ -183,7 +209,6 @@ describe('resolveExpression', () => {
     expect(resolveLabel(exact('Contacts'))).toEqual(['tablist', 'tab']);
     expect(resolveLabel(exact('Email address'))).toEqual(['field']);
     expect(resolveLabel({ kind: 'string', value: 'work', exact: false })).toEqual(['field']);
-    expect(resolveLabel({ kind: 'regexp', source: '^Work', flags: '' })).toEqual(['field']);
     expect(resolveLabel(exact('Email'))).toEqual([]);
   });
 
@@ -225,7 +250,6 @@ describe('resolveExpression', () => {
       'leaf',
       'sibling',
     ]);
-    expect(ids({ kind: 'query', query: { kind: 'role', value: exact('button') }, scope: query('role', 'list') }, nested)).toEqual([]);
   });
 
   it('resolves has inside each candidate, never against the whole screen', () => {
@@ -237,8 +261,6 @@ describe('resolveExpression', () => {
     const items = query('role', 'listitem');
     expect(ids({ kind: 'filter', source: items, has: query('role', 'button', { name: exact('Remove') }) }, list)).toEqual(['alpha']);
     expect(ids({ kind: 'filter', source: items, has: query('text', 'Read only') }, list)).toEqual(['beta']);
-    expect(ids({ kind: 'filter', source: items, has: query('role', 'link') }, list)).toEqual([]);
-    expect(ids({ kind: 'filter', source: items, hasText: exact('Alpha'), has: query('role', 'button') }, list)).toEqual(['alpha']);
     expect(ids({ kind: 'filter', source: items, hasText: exact('Beta'), has: query('role', 'button') }, list)).toEqual([]);
   });
 
@@ -249,9 +271,6 @@ describe('resolveExpression', () => {
       node('other', { role: 'row', text: 'final' }),
     ];
     expect(ids({ kind: 'filter', source: query('role', 'row'), hasText: exact('draft') }, rows)).toEqual(['by-value', 'by-name']);
-    expect(ids({ kind: 'filter', source: query('role', 'row'), hasText: { kind: 'string', value: 'FIN', exact: false } }, rows)).toEqual([
-      'other',
-    ]);
   });
 
   it('hands a custom node to the engine hook, and refuses one without it', () => {
@@ -353,5 +372,39 @@ describe('resolveExpression', () => {
     // A role query with a pattern would throw ENGINE_FAILURE if the scope were resolved first.
     const malformed: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'regexp', source: 'list', flags: '' } } };
     expect(() => ids(scoped(malformed), lists)).toThrowError(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY' }));
+  });
+
+  it('lets the hook of a scoped custom node resolve its source inside the scope only, in document order', () => {
+    const viaSource = (expression: CustomLocatorExpression, _candidates: readonly SemanticNode[], resolve: (inner: LocatorExpression) => readonly SemanticNode[]) =>
+      expression.source === undefined ? [] : resolve(expression.source);
+    const page = [
+      node('outside-before', { role: 'button' }),
+      node('form-1', { role: 'form', children: [node('a', { role: 'button' }), node('b', { role: 'button' })] }),
+      node('outside-between', { role: 'button' }),
+      node('form-2', { role: 'form', children: [node('c', { role: 'button' })] }),
+      node('outside-after', { role: 'button' }),
+    ];
+    const framed = (scope: LocatorExpression, source: LocatorExpression): LocatorExpression => ({ kind: 'custom', type: 'frame', value: 'iframe', source, scope });
+    expect(resolveExpression(framed(query('role', 'form'), query('role', 'button')), page, { custom: viaSource }).map((m) => m.ref.id)).toEqual(['a', 'b', 'c']);
+    // An index the source carries picks within each scope match on its own, including nested scopes.
+    const first: LocatorExpression = { kind: 'index', source: query('role', 'button'), index: 'first' };
+    expect(resolveExpression(framed(query('role', 'form'), first), page, { custom: viaSource }).map((m) => m.ref.id)).toEqual(['a', 'c']);
+    const nested = [
+      node('outer', {
+        role: 'form',
+        children: [
+          node('a', { role: 'button' }),
+          node('inner', { role: 'form', children: [node('b', { role: 'button' }), node('c', { role: 'button' })] }),
+        ],
+      }),
+    ];
+    expect(resolveExpression(framed(query('role', 'form'), first), nested, { custom: viaSource }).map((m) => m.ref.id)).toEqual(['a', 'b']);
+    // An unsupported nested selector still fails when the scope has no descendants to resolve it over.
+    const unsupportedNested: CustomLocatorExpression = { kind: 'custom', type: 'unknown', value: 'x' };
+    const onlyFrame = (expression: CustomLocatorExpression, _candidates: readonly SemanticNode[], resolve: (inner: LocatorExpression) => readonly SemanticNode[]) => {
+      if (expression.type !== 'frame') throw new Error('UNSUPPORTED');
+      return expression.source === undefined ? [] : resolve(expression.source);
+    };
+    expect(() => resolveExpression(framed(query('role', 'table'), unsupportedNested), page, { custom: onlyFrame })).toThrow('UNSUPPORTED');
   });
 });

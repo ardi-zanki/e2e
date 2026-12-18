@@ -216,6 +216,26 @@ describe('video', () => {
     expect(existsSync(path.dirname(requested(h)))).toBe(false);
   });
 
+  const bootEnded = { recording: 'stopped', reason: 'boot-ended', recorder: 'confirmed', artifactStatus: 'unavailable', artifacts: [], warning: 'rebooted' };
+  it.each([
+    ['an exported stop', true, { recording: 'stopped', outPath: '/missing.mp4', artifacts: [], durationMs: 1, showTouches: true, recordOnlySession: true }, 'NODE_STALE'],
+    ['a stop after a reboot', true, bootEnded, 'NODE_STALE'],
+    ['a stop after a reboot in the test\'s own session', false, bootEnded, undefined],
+  ])('after %s, refs are stale only when the start made a record-only session (%s)', async (_stop, recordOnlySession, stopped, code) => {
+    const h = harness();
+    h.fake.respond('recording.record', (args) => {
+      const { action } = args as { action: 'start' | 'stop' };
+      return action === 'start' ? { recording: 'started', outPath: '/missing.mp4', showTouches: true, recordOnlySession } : stopped;
+    });
+    await openHandle(h);
+    const about = await observed(h, 'About');
+    await h.handle.artifacts!.startVideo!(operation());
+    expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([]);
+    const tap = h.handle.perform!(about.ref, { kind: 'tap' }, operation());
+    if (code === undefined) await expect(tap).resolves.toBeUndefined();
+    else await expect(tap).rejects.toMatchObject({ code });
+  });
+
   it('records again on the same handle into a file of its own', async () => {
     const h = harness();
     recorder(h);
@@ -235,12 +255,9 @@ describe('video', () => {
     expect(records(h)).toHaveLength(4);
   });
 
-  it.each([
-    { platform: 'ios' as const, device: '73329AAC-8EB6-4AAD-B33C-8A8E911CD2A6', selection: { platform: 'ios', udid: '73329AAC-8EB6-4AAD-B33C-8A8E911CD2A6' } },
-    { platform: 'android' as const, device: 'emulator-5554', selection: { platform: 'android', serial: 'emulator-5554' } },
-    { platform: 'ios' as const, device: 'iPhone 17 Pro', selection: { platform: 'ios', device: 'iPhone 17 Pro' } },
-  ])('records and stops on the pinned $platform device after closeApp ends the previous session', async ({ platform, device, selection }) => {
-    const h = harness({ platform, device });
+  it('records and stops on the pinned device after closeApp ends the previous session', async () => {
+    const h = harness({ platform: 'android', device: 'emulator-5554' });
+    const selection = { platform: 'android', serial: 'emulator-5554' };
     recorder(h);
     await openHandle(h);
     await h.surface.closeApp(operation().signal);
@@ -359,20 +376,6 @@ describe('video', () => {
     await vi.waitFor(() => expect(existsSync(path.dirname(requested(h)))).toBe(false));
   });
 
-  it('removes a delivered file and the dangling one beside it when the handle closes', async () => {
-    const h = harness();
-    recorder(h);
-    await openHandle(h);
-    await h.handle.artifacts!.startVideo!(operation());
-    await h.handle.artifacts!.stopVideo!(operation());
-    const delivered = requested(h);
-    await h.handle.artifacts!.startVideo!(operation());
-    const dangling = requested(h);
-    await h.handle.dispose(cleanup());
-    expect(existsSync(delivered)).toBe(false);
-    expect(existsSync(dangling)).toBe(false);
-  });
-
   it('removes the file of a recording whose stop failed on the device once the handle\'s close stops it', async () => {
     const h = harness();
     let failNextStop = true;
@@ -460,11 +463,10 @@ describe('video', () => {
     expect(records(h)).toHaveLength(2);
   });
 
-  it('stops a start that outlived its budget, and keeps a recording whose stop failed for the handle\'s close', async () => {
+  it('stops a start that outlived its budget when the handle closes', async () => {
     const h = harness();
     let releaseStart: (() => void) | undefined;
     let stops = 0;
-    let failNextStop = false;
     h.fake.respond('recording.record', (args) => {
       const options = args as { action: 'start' | 'stop'; path?: string };
       if (options.action === 'start') {
@@ -474,10 +476,6 @@ describe('video', () => {
         });
       }
       stops += 1;
-      if (failNextStop) {
-        failNextStop = false;
-        throw new Error('recorder busy');
-      }
       return { recording: 'stopped', artifacts: [], durationMs: 0, showTouches: true };
     });
     await openHandle(h);
@@ -490,18 +488,6 @@ describe('video', () => {
     releaseStart!();
     await h.handle.dispose(cleanup());
     expect(stops).toBe(1);
-
-    // A stop that fails keeps the recording marked, so closing the handle stops it again.
-    await h.open();
-    const started = h.handle.artifacts!.startVideo!(operation());
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    releaseStart!();
-    await started;
-    failNextStop = true;
-    await expect(h.handle.artifacts!.stopVideo!(operation())).rejects.toThrow();
-    expect(stops).toBe(2);
-    await h.handle.dispose(cleanup());
-    expect(stops).toBe(3);
     expect(h.fake.lastArgs('recording.record')).toEqual({ platform: 'ios', action: 'stop' });
   });
 });

@@ -6,8 +6,8 @@ import { unsupported, type InputBudget } from './support.ts';
 
 /**
  * The action kinds a device honors, declared so the harness offers exactly
- * these: no `select` verb on a device (`selectOption`, `setInputFiles`, and
- * `scrollIntoView` have no touch equivalent), and `perform` still refuses a
+ * these: no `select` verb on a device (`selectOption` and `setInputFiles`
+ * have no touch equivalent), and `perform` still refuses a
  * declared kind one node cannot take (`check` on a toggle whose state is
  * unknown, `focus` on anything but a field).
  */
@@ -39,6 +39,7 @@ export const DEVICE_ACTIONS: readonly LocatorActionKind[] = [
   'dragTo',
   'swipe',
   'scrollTo',
+  'scrollIntoView',
 ];
 
 /**
@@ -85,7 +86,7 @@ export function pointerInteraction(
       const to = { x: action.target.x, y: action.target.y };
       const durationMs = action.durationMs;
       if (durationMs !== undefined) {
-        return input.send(() => client.interactions.pan({
+        return input.swipe(() => client.interactions.pan({
           x: at.x,
           y: at.y,
           dx: to.x - at.x,
@@ -93,7 +94,7 @@ export function pointerInteraction(
           durationMs,
         }), durationMs);
       }
-      return input.send(() => client.interactions.swipe({ from: at, to, ...stabilization }));
+      return input.swipe(() => client.interactions.swipe({ from: at, to, ...stabilization }));
     }
     case 'secondaryTap':
     case 'hover':

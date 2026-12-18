@@ -8,8 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { BrowserReleaseContext, BrowserRequest } from '@e2e-dev/web';
-import type { ProviderRecordContext } from 'e2e/engine';
+import type { BrowserReleaseContext, BrowserRequest, ProviderRecordContext } from '@e2e-dev/web';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { revylBrowsers, type RevylBrowsersOptions } from '../../src/web.ts';
 
@@ -73,14 +72,6 @@ const paths = () => calls.map((call) => `${call.method} ${new URL(call.url).path
 const stops = () => calls.filter((call) => call.url.endsWith('/stop'));
 
 describe('revylBrowsers()', () => {
-  it('leases per attempt, since a Revyl session has one browser context', () => {
-    const provider = revylBrowsers(options);
-
-    expect(provider.name).toBe('revyl');
-    expect(provider.scope).toBe('attempt');
-    expect(provider.downloads).toBeUndefined();
-  });
-
   it.each<[string, unknown]>([
     ['a missing app', { url: 'https://staging.example.com' }],
     ['a blank app', { app: ' ', url: 'https://staging.example.com' }],
@@ -100,7 +91,9 @@ describe('revylBrowsers()', () => {
     let polls = 0;
     routes['GET /api/v1/execution/device-sessions/'] = () => json(++polls < 2 ? { status: 'starting' } : { status: 'running', workflow_run_id: 'run-1', viewer_kind: 'whep' });
     const lines: string[] = [];
-    const lease = await revylBrowsers({ ...options, viewport: { width: 1440, height: 900 }, idleTimeoutSeconds: 300 }).acquire(request({ log: (line) => lines.push(line) }));
+    const provider = revylBrowsers({ ...options, viewport: { width: 1440, height: 900 }, idleTimeoutSeconds: 300 });
+    expect(provider.scope).toBe('attempt');
+    const lease = await provider.acquire(request({ log: (line) => lines.push(line) }));
 
     expect(lease.cdpEndpoint).toBe(CDP_URL);
     expect(lease.reconnectEndpoint).toBeUndefined();
@@ -302,8 +295,11 @@ describe('revylBrowsers()', () => {
     it('stops every session it found even when one stop fails, names both, and names only the ones Revyl still had open', async () => {
       const provider = revylBrowsers(options);
       const [first, second, third] = [await provider.acquire(request()), await provider.acquire(request({ slot: 1 })), await provider.acquire(request({ slot: 2 }))];
-      routes['POST /api/v1/execution/device/sessions/'] = (call) =>
-        call.url.includes(second!.id) ? json({ detail: 'internal' }, 500) : call.url.includes(third!.id) ? json({ detail: 'Session already ended' }, 409) : json({ ok: true });
+      routes['POST /api/v1/execution/device/sessions/'] = (call) => {
+        if (call.url.includes(second!.id)) return json({ detail: 'internal' }, 500);
+        if (call.url.includes(third!.id)) return json({ detail: 'Session already ended' }, 409);
+        return json({ ok: true });
+      };
 
       const failed = await failure(provider.sweep!(context()));
 

@@ -8,17 +8,19 @@
  */
 
 import type { ResolvedTestOptions } from '../../collect/select.ts';
-import type { SkipInfo, TestIdentity } from '@e2e-dev/core/lib/run/records';
-import type { CliOverrides, PortAssignments, ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
+import type { SkipInfo, TestIdentity } from '../records.ts';
+import type { CliOverrides, PortAssignments, ResolvedTarget } from '../../config/project.ts';
 import type { AiTraceSnapshot } from '@e2e-dev/core/lib/internal/ai-trace';
 import type { DebugSnapshot } from '@e2e-dev/core/lib/internal/debug';
 import type { SerializedError } from '@e2e-dev/core/lib/internal/errors';
-import type { AttemptRecord, ResultRecord, RunError, SerialAttemptRecord, SerialGroupRecord, SerialMemberRecord, WireResultRecord } from '@e2e-dev/core/lib/run/records';
+import type { AttemptRecord, ResultRecord, RunError, SerialAttemptRecord, SerialGroupRecord, SerialMemberRecord, WireResultRecord } from '../records.ts';
 import type { SerialAttemptStart } from '../serial.ts';
 import type { McpToolResult } from '../../session-tools/tools.ts';
-import type { HeldTestOpening } from '../step-attachment-wire.ts';
+import type { SessionGateway } from '../../session-tools/surface.ts';
+import type { HeldTestOpening, HeldTestToolDetail } from '../step-attachment-wire.ts';
 import type { StepHold } from '../step-hold.ts';
-import type { StepProgress } from '@e2e-dev/core/lib/run/steps';
+import type { StepProgress } from '../records.ts';
+import type { HostAllocation, HostAvailability } from '@e2e-dev/core/lib/run/reservations';
 import type { ServiceReply, ServiceWire } from '../services.ts';
 
 /** One runnable pair on the wire; the worker resolves the test function. */
@@ -42,10 +44,14 @@ export interface WorkerBootstrapMessage {
 }
 
 /** Everything a child-process worker can receive. */
-export type ChildProcessInbound = WorkerBootstrapMessage | ServiceReplyMessage | MainToWorker;
+export type ChildProcessInbound = WorkerBootstrapMessage | ServiceReplyMessage | MainToWorker
+  | { readonly type: 'host-ready'; readonly id: number; readonly held: HostAvailability };
 
 /** Everything a child-process worker can send. */
-export type ChildProcessOutbound = ServiceCallMessage | WorkerToMain;
+export type ChildProcessOutbound = ServiceCallMessage | WorkerToMain
+  | { readonly type: 'reserve-host'; readonly id: number; readonly engine: string; readonly target: string }
+  | { readonly type: 'commit-host'; readonly id: number; readonly allocation: HostAllocation | 'abandoned' }
+  | { readonly type: 'release-host'; readonly id: number };
 
 export interface WorkerBootstrap {
   readonly configPath: string;
@@ -66,12 +72,14 @@ export interface WorkerBootstrap {
    */
   readonly ports: PortAssignments;
   readonly targetName: string;
+  /** This worker's slot among the target's workers, which names it in its engine's notices. */
+  readonly workerSlot: number;
   /**
    * This worker's entry of what the target's engine prepared
-   * (`EnginePrepareResult.workers`), handed to `Engine.start` as it is;
+   * (`EngineProvisionResult.resources`), handed to `Engine.start` as it is;
    * absent when the engine prepared none.
    */
-  readonly worker?: unknown;
+  readonly resource?: unknown;
   readonly runId: string;
   readonly artifactsRoot: string;
   /** See `TargetExecutorOptions.rerunDir`. */
@@ -181,6 +189,7 @@ export type StepAttachmentRequest =
       readonly holdId: string;
       readonly attachId: string;
       readonly sessionId: string;
+      readonly gateway: SessionGateway;
     }
   | { readonly kind: 'detail'; readonly attachmentId: string; readonly name: string }
   | {
@@ -273,12 +282,14 @@ export interface OutputMessage {
 }
 
 /**
- * One line the engine's `init` reported through `info.log`. Fire-and-forget
- * like `progress`: a line the worker sends after its channel closed is lost.
+ * One line of the engine's progress or a test's. Fire-and-forget like
+ * `progress`: a line the worker sends after its channel closed is lost.
  */
 export interface NoticeMessage {
   readonly type: 'notice';
   readonly message: string;
+  /** About the target rather than this worker: the runner prints it once, however many of the target's workers send it. */
+  readonly perTarget?: true;
 }
 
 /**
@@ -352,8 +363,8 @@ type LogsReplyMessage = {
  */
 export type StepAttachmentResponse =
   | { readonly kind: 'attach'; readonly opening: HeldTestOpening }
-  | { readonly kind: 'detail'; readonly text: string }
-  | { readonly kind: 'call'; readonly result: McpToolResult; readonly errorCode: string | undefined }
+  | ({ readonly kind: 'detail' } & HeldTestToolDetail)
+  | { readonly kind: 'call'; readonly tool: string; readonly result: McpToolResult; readonly errorCode: string | undefined; readonly errorCategory?: SerializedError['category'] | undefined }
   | { readonly kind: 'detach'; readonly recording?: string }
   | { readonly kind: 'error'; readonly error: Pick<SerializedError, 'category' | 'code' | 'message'> };
 
@@ -449,6 +460,12 @@ export interface UnitDoneMessage {
   readonly aiTrace?: AiTraceSnapshot;
 }
 
+/** A failed worker fixture must reach the runner even if the worker never finishes the next teardown. */
+export interface CleanupErrorMessage {
+  readonly type: 'cleanup-error';
+  readonly runError: RunError;
+}
+
 /**
  * The worker's last word before it exits: engine disposal happens after the
  * final unit drained its errors, so its outcome rides here.
@@ -498,6 +515,7 @@ export type WorkerToMain =
   | SerialMemberMessage
   | SerialAttemptMessage
   | UnitDoneMessage
+  | CleanupErrorMessage
   | ShutdownDoneMessage
   | FatalMessage
   | RunAbortMessage;

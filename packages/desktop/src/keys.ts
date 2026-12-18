@@ -1,6 +1,6 @@
 /** The contract's `press` grammar spelled as a native driver key combo. */
 
-import { EngineError, parseKey, type KeyModifier, type KeyName } from '@e2e-dev/core/engine';
+import { EngineError, parseKey, type KeyModifier, type KeyName, type ParsedKey } from '@e2e-dev/core/engine';
 import type { DesktopPlatform } from './options.ts';
 
 /**
@@ -48,6 +48,13 @@ const WINDOWS_KEY_NAMES: Readonly<Record<KeyName, string | undefined>> = { ...KE
  * combo syntax uses it as the separator.
  */
 const PUNCTUATION = new Set([',', '.', '/', ';', "'", '[', ']', '\\', '-', '=', '`']);
+
+/** The driver adds Shift for a lone capital letter, so keep its case. */
+function keyName(key: ParsedKey['key'], platform: DesktopPlatform): string | undefined {
+  if (key.kind === 'named') return (platform === 'windows' ? WINDOWS_KEY_NAMES : KEY_NAMES)[key.name];
+  if (key.char === ' ') return 'space';
+  return /^[A-Za-z0-9]$/.test(key.char) || PUNCTUATION.has(key.char) ? key.char : undefined;
+}
 
 /** The driver's name for a modifier: `ControlOrMeta` is Command on a Mac and Control on Windows, where `Meta` is the Windows key. */
 function modifierName(modifier: KeyModifier, platform: DesktopPlatform): string {
@@ -109,15 +116,7 @@ const OS_NAMES: Readonly<Record<DesktopPlatform, string>> = { macos: 'macOS', wi
 export function toCombo(key: string, platform: DesktopPlatform): string {
   const parsed = parseKey(key);
   if (parsed === undefined) throw new EngineError('UNSUPPORTED_CAPABILITY', `"${key}" is not a key in the press grammar`, { retryable: false });
-  let name: string | undefined;
-  if (parsed.key.kind === 'named') {
-    name = (platform === 'windows' ? WINDOWS_KEY_NAMES : KEY_NAMES)[parsed.key.name];
-  } else if (parsed.key.char === ' ') {
-    name = 'space';
-  } else if (/^[A-Za-z0-9]$/.test(parsed.key.char) || PUNCTUATION.has(parsed.key.char)) {
-    // The driver adds Shift for a lone capital letter, so a capital needs no help.
-    name = parsed.key.char;
-  }
+  const name = keyName(parsed.key, platform);
   if (name === undefined) {
     throw new EngineError('UNSUPPORTED_CAPABILITY', `the desktop engine cannot press "${key}" on ${OS_NAMES[platform]}`, { retryable: false });
   }
@@ -126,7 +125,7 @@ export function toCombo(key: string, platform: DesktopPlatform): string {
   const modifiers = parsed.modifiers.map((modifier) => modifierName(modifier, platform));
   const pressed = name.toLowerCase();
   if (REFUSED_SHORTCUTS[platform].some((shortcut) => shortcut.key === pressed && shortcut.modifiers.every((modifier) => modifiers.includes(modifier)))) {
-    throw new EngineError('UNSUPPORTED_CAPABILITY', `the desktop engine refuses to press "${key}", a shortcut that quits, logs out, force-quits, locks the session, or switches away from the app; end the app with context.closeApp()`, { retryable: false });
+    throw new EngineError('UNSUPPORTED_CAPABILITY', `the desktop engine refuses to press "${key}", a shortcut that quits, logs out, force-quits, locks the session, or switches away from the app; end the app with app.close()`, { retryable: false });
   }
   if (modifiers.some((modifier) => REFUSED_MODIFIERS[platform].includes(modifier))) {
     throw new EngineError('UNSUPPORTED_CAPABILITY', `the desktop engine refuses to press "${key}": a shortcut with the Windows key is Windows' own, not the app's`, { retryable: false });

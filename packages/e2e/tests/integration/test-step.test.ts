@@ -64,7 +64,7 @@ describe('test.step in a run', () => {
   });
 
   const steps = (title: string) =>
-    resultByTitle(outcome, title).attempts[0]!.steps.map((step) => [step.index, step.kind, step.api, step.label === '' ? '' : step.kind === 'step' ? step.label : '...', step.parent, step.phase, step.status]);
+    resultByTitle(outcome, title).attempts[0]!.steps.map((step) => [step.index, step.kind, step.api, step.label === '' || step.kind === 'step' ? step.label : '...', step.parent, step.phase, step.status]);
 
   it('records each step with the calls inside it as its children, in a report the schema takes', () => {
     const result = resultByTitle(outcome, 'reads the heading');
@@ -72,7 +72,7 @@ describe('test.step in a run', () => {
     assertValidReport(outcome.report);
     expect(steps('reads the heading')).toEqual([
       [0, 'step', 'test.step', 'Open the app', undefined, 'beforeEach', 'passed'],
-      [1, 'app', 'app.open', '...', 0, 'beforeEach', 'passed'],
+      [1, 'app', 'app.open', '', 0, 'beforeEach', 'passed'],
       [2, 'step', 'test.step', 'Read the heading', undefined, undefined, 'passed'],
       [3, 'step', 'test.step', 'Find it', 2, undefined, 'passed'],
       [4, 'locator', 'locator.waitFor', '...', 3, undefined, 'passed'],

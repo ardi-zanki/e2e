@@ -8,6 +8,7 @@
  */
 
 import { readSemanticsFunction } from './in-page/read-semantics.ts';
+import { encodeJsonTransfer, type JsonTransfer } from './transfer.ts';
 
 /**
  * The one definition of a secure field.
@@ -83,8 +84,15 @@ export interface RawObservedNode extends RawNodeData {
   frame?: number;
   /** Where this iframe's content box sits inside its border box (`rect`); set only for iframes. */
   frameInset?: FrameInset;
-  /** Under `aria-hidden`, so out of the accessibility tree though it may paint; set only in an `all` read. */
+  /** Out of the accessibility tree a role query reads: under `aria-hidden`, which may still paint, or hidden for ARIA as Playwright's role selector reads it; set only in an `all` read. */
   ariaHidden?: true;
+  /**
+   * Its `checked` or `pressed` state is mixed (an indeterminate checkbox or
+   * radio under a checked role, or `aria-checked` or `aria-pressed` of
+   * `mixed`), which a role query reads as neither true nor false; set only in
+   * an `all` read.
+   */
+  mixed?: true;
 }
 
 interface ObservedDocument {
@@ -116,12 +124,30 @@ export interface RegistryObservation extends ObservedDocument {
 
 export type RawObservation = HandleObservation | RegistryObservation;
 
+/** Pattern used by a page-side `text` candidate filter. */
+export type TextFilterPattern =
+  | { readonly kind: 'string'; readonly value: string; readonly exact: boolean }
+  | { readonly kind: 'regexp'; readonly source: string; readonly flags: string };
+
+/**
+ * Optional candidate filter for an `all` read: restricts `describe` and wire
+ * output to elements that could match a locator query, skipping style and
+ * layout reads on non-candidates.
+ */
+export type AllCandidateFilter =
+  | { readonly kind: 'role'; readonly role: string }
+  | { readonly kind: 'label' }
+  | { readonly kind: 'testId'; readonly pattern?: TextFilterPattern }
+  | { readonly kind: 'placeholder' }
+  | { readonly kind: 'displayValue' }
+  | { readonly kind: 'text'; readonly pattern: TextFilterPattern }
+  | { readonly kind: 'keep' }
+  | { readonly kind: 'any'; readonly filters: readonly AllCandidateFilter[] };
+
 export type SemanticMode =
   | { kind: 'node' }
   /** The element's `states.hidden` alone, for the `visible` narrowing a selector engine applies. */
   | { kind: 'hidden' }
-  /** An iframe element's `FrameInset` alone, for an engine that reached the frame without reading the document around it. */
-  | { kind: 'frameInset' }
   | {
       kind: 'tree';
       maxNodes: number;
@@ -139,8 +165,12 @@ export type SemanticMode =
   /** Every element under the root, hidden ones too, each read as `node` reads it, for locator resolution. */
   | {
       kind: 'all';
+      /** Count eligible elements skipped by the filter toward maxNodes as well as emitted nodes. */
+      countSkipped?: boolean;
       maxNodes: number;
       idSeed: number;
+      /** Restricts emitted nodes to candidates for one locator query when set. */
+      filter?: AllCandidateFilter;
     };
 
 /** Result of one read, selected by the mode discriminant and by whether the read named a registry. */
@@ -148,11 +178,9 @@ export type SemanticResult<Mode extends SemanticMode, Registry extends string | 
   ? RawNodeData
   : Mode extends { kind: 'hidden' }
     ? boolean
-    : Mode extends { kind: 'frameInset' }
-      ? FrameInset
-      : Registry extends string
-        ? RegistryObservation
-        : HandleObservation;
+    : Registry extends string
+      ? RegistryObservation
+      : HandleObservation;
 
 /** Options for one document's tree walk. */
 interface TreeReadOptions {
@@ -176,3 +204,18 @@ export const readDocumentSemanticsFunction = new Function(
   'options',
   `return { ...(${readSemanticsFunction.toString()})(document.documentElement, options), href: location.href };`,
 ) as (options: TreeReadOptions) => DocumentObservation;
+
+/** A walked document's JSON data: everything but its live elements. */
+export type DocumentMetadata = Omit<DocumentObservation, 'elements'>;
+
+/**
+ * Picks a `readDocumentSemanticsFunction` answer's JSON data, called on the
+ * handle to that answer, and encodes it for transfer (`encodeJsonTransfer`,
+ * with `base64` as its own): one string instead of every field of every
+ * node encoded on its own across the protocol.
+ */
+export const transferDocumentMetadataFunction = new Function(
+  'observation',
+  'base64',
+  `return (${encodeJsonTransfer.toString()})({ nodes: observation.nodes, ids: observation.ids, truncated: observation.truncated, href: observation.href }, base64);`,
+) as (observation: DocumentObservation, base64: boolean) => JsonTransfer<DocumentMetadata>;

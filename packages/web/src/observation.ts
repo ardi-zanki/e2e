@@ -3,7 +3,7 @@
  * stitching, and element-handle bookkeeping the surface keeps per generation.
  */
 
-import type { Frame } from 'playwright-core';
+import type { Frame, Page } from 'playwright-core';
 import {
   EngineError,
   sameSite,
@@ -13,13 +13,16 @@ import {
 } from '@e2e-dev/core/engine';
 import {
   assembleTree,
-  readDocumentSemanticsFunction,
+  decodeJsonTransfer,
   SECURE_FIELD_SELECTOR,
+  transferDocumentMetadataFunction,
   type FrameChild,
 } from '@e2e-dev/dom';
 import { CaptureScope } from './capture-scope.ts';
+import { checkReaderPage, readDocument } from './document-reader.ts';
 import { ElementList } from './element-list.ts';
 import { hasReadableDocument } from './frame-document.ts';
+import { readFrame, scaledChild, withFrameBox, withoutBoxes } from './frame-transform.ts';
 import type { ListedTarget } from './refs.ts';
 
 /**
@@ -42,9 +45,6 @@ const DOCUMENT_CAPTURE_TIMEOUT_MS = 15_000;
  */
 const FRAME_CAPTURE_TIMEOUT_MS = 3_000;
 
-/** A page or frame: anything one document's reader can be evaluated on, with the URL the browser shows for it. */
-export type DocumentHost = Pick<Frame, 'evaluateHandle' | 'url'>;
-
 /** What one capture needs from the surface that owns the generation. */
 export interface CaptureDeps {
   readonly testIdAttribute: string;
@@ -54,6 +54,8 @@ export interface CaptureDeps {
    * shows blank or `srcdoc`.
    */
   readonly site: string | undefined;
+  /** Whether a read with non-ASCII text crosses the protocol as base64 (`prefersBase64Transfer`). */
+  readonly base64Transfer: boolean;
   /** Reserves a disjoint range before the reader can stamp any element, including on timeout. */
   reserveIds(count: number): number;
   /** Publishes one observed node under its id in the generation being built. */
@@ -119,7 +121,7 @@ class OffSiteDocument extends Error {}
  */
 export async function captureDocument(
   deps: CaptureDeps,
-  host: DocumentHost,
+  host: Page | Frame,
   options: CaptureOptions,
 ): Promise<CapturedDocument> {
   const { framePath, signal } = options;
@@ -154,10 +156,10 @@ async function captureInto(
   deps: CaptureDeps,
   scope: CaptureScope,
   stage: (id: string, target: ListedTarget) => void,
-  host: DocumentHost,
+  host: Page | Frame,
   { framePath, mainDocument, budget, signal }: CaptureOptions,
 ): Promise<CapturedDocument> {
-  const captured = await scope.read(() => host.evaluateHandle(readDocumentSemanticsFunction, {
+  const captured = await scope.read(() => readDocument(scope, host, {
     testIdAttribute: deps.testIdAttribute,
     secureFieldSelector: SECURE_FIELD_SELECTOR,
     mode: {
@@ -169,29 +171,8 @@ async function captureInto(
     },
   }), (handle) => scope.own(handle));
   // Property handles would keep earlier captures alive after their parent is disposed.
-  // The metadata is JSON data. Sending one string avoids Playwright recursively
-  // encoding every field of every node across the protocol.
-  const metadata = await scope.read(() => captured.evaluate((observation) => {
-    const data = { nodes: observation.nodes, ids: observation.ids, truncated: observation.truncated, href: observation.href };
-    // Application serializers may transform valid metadata as well as throw.
-    // Keep Playwright's structured transfer when the page changes JSON behavior.
-    try {
-      if (
-        typeof JSON.stringify === 'function' &&
-        /^function stringify\(\)\s*\{\s*\[native code\]\s*\}$/.test(Function.prototype.toString.call(JSON.stringify)) &&
-        !('toJSON' in Object.prototype) &&
-        !('toJSON' in Array.prototype)
-      ) return JSON.stringify(data);
-    } catch {
-      // A page can also replace the intrinsics used to detect its serializer.
-    }
-    return data;
-  }));
-  const decoded = typeof metadata === 'string'
-    // oxlint-disable-next-line e2e/no-unchecked-json -- page-reported metadata, as unchecked as the structured branch; only the ids and nodes alignment below is checked
-    ? JSON.parse(metadata) as Omit<ReturnType<typeof readDocumentSemanticsFunction>, 'elements'>
-    : metadata;
-  const { nodes, ids, truncated: walkTruncated, href } = decoded;
+  const metadata = await scope.read(() => captured.evaluate(transferDocumentMetadataFunction, deps.base64Transfer));
+  const { nodes, ids, truncated: walkTruncated, href } = decodeJsonTransfer(metadata);
   if (typeof href !== 'string') throw new EngineError('ENGINE_FAILURE', 'observation names no document', { retryable: false });
   // Decided before anything else is read, while the browser still shows the document read.
   const location = framePath.length === 0 ? observedLocation(href, host.url(), deps.site) : href;
@@ -218,8 +199,9 @@ async function captureInto(
   let truncated = walkTruncated === true;
   const frameChildren = new Map<number, FrameChild>();
   for (let index = 0; index < nodes.length; index += 1) {
-    const { frameSelector: selector, frameInset: inset } = nodes[index]!;
-    if (selector === undefined || inset === undefined) continue;
+    const raw = nodes[index]!;
+    const selector = raw.frameSelector;
+    if (selector === undefined) continue;
     // A frame with no document (detached, never loaded) shows nothing, so
     // nothing is missing from the tree.
     // Owned by the scope and released with it: the frame's element is read
@@ -247,20 +229,35 @@ async function captureInto(
       truncated = true;
       continue;
     }
+    // A frame a transform scales draws its document's boxes scaled; one it turns or mirrors draws them where no box says: none is given.
+    const geometry = await scope.read(() => element.evaluate(readFrame).catch((cause: unknown) => {
+      checkReaderPage(frame.page(), cause);
+      return undefined;
+    }));
+    // Not placed, the frame's document is not read and is left out like one whose capture failed.
+    if (geometry === undefined) {
+      truncated = true;
+      continue;
+    }
     const child = await scope.read(() => captureDocument({ ...deps, commit: stage }, frame, {
       framePath: [...framePath, selector],
       mainDocument: main,
       budget: remaining,
       deadline: scope.deadline,
       signal,
-    }).catch((cause: unknown) => (cause instanceof OffSiteDocument ? 'off-site' as const : undefined)));
+    }).catch((cause: unknown) => {
+      checkReaderPage(frame.page(), cause);
+      return cause instanceof OffSiteDocument ? 'off-site' as const : undefined;
+    }));
     // Off the site by the time it was read: a boundary like any off-site frame.
     if (child === 'off-site') continue;
     if (child === undefined) {
       truncated = true;
       continue;
     }
-    frameChildren.set(index, { tree: child.tree, inset });
+    nodes[index] = withFrameBox(raw, geometry.box);
+    const { inset, scale } = geometry;
+    frameChildren.set(index, scale === null ? { tree: withoutBoxes(child.tree), inset } : scaledChild({ tree: child.tree, inset }, scale));
     nodeCount += child.nodeCount;
     truncated ||= child.truncated;
   }
@@ -316,7 +313,7 @@ function documentOf(url: string): string {
  * page that embeds it. It has an opaque origin rather than an inherited one, and
  * navigation admits only http(s) and `about:blank`.
  */
-function isOnSiteFrame(url: string, site: string | undefined): boolean {
+export function isOnSiteFrame(url: string, site: string | undefined): boolean {
   if (url === '' || url === 'about:blank' || url === 'about:srcdoc') return true;
   if (site === undefined) return false;
   const protocol = URL.canParse(url) ? new URL(url).protocol : undefined;
