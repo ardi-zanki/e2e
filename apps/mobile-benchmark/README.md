@@ -57,7 +57,7 @@ the model: a recording that no longer replays fails its step as
 `REPLAY_MISSING`. The scenarios tagged `live` type a value read off the
 screen, which records as a gap, so the strict
 pass leaves them out and a second pass runs them with the model.
-iOS replays leniently: five recordings hand off on every run, three more
+iOS replays leniently: three recordings hand off on every run, three more
 on the CI simulator only, and strict mode waits on them.
 
 - Debounced Search: the replay looks before the debounced results render,
@@ -67,12 +67,6 @@ on the CI simulator only, and strict mode waits on them.
   checkbox, which iOS then drops from the tree.
 - Stripe PaymentSheet: the card form's fields are not in the tree after the
   Card tab is tapped on the sheet.
-- Gestures: the recorded swipe place counts the "Swipe me left" text twice
-  (`2 of 2`) and was stored before a place carried the shared-container
-  proof, so replay hands off. A re-record on a simulator stores the proof.
-- Async States: the pull-down place counts the hint text twice (`2 of 2`)
-  and was stored before a place carried the shared-container proof, so
-  replay hands off. A re-record stores the proof.
 - Login Form (CI only): the CI simulator reads the screen's route as its
   title, `Login Form`, where a Mac reads the back button's `Benchmark
   Examples`, so the recorded start route does not match.
