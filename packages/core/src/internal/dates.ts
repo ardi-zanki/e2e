@@ -10,7 +10,7 @@ const DAY = String.raw`\d{1,2}(?:st|nd|rd|th|\.)?`;
 export const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
 
 /** A numeric date with a two- or four-digit year, in either year-first or day-first order. */
-export const NUMERIC_DATE = /(?:\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{4}[./-]\d{1,2}[./-]\d{1,2}\b)/;
+export const NUMERIC_DATE = /(?<!\d\.)(?:\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{4}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{1,2}\b)(?!\.\d)/;
 
 /** A date written with Japanese, Chinese, or Korean year, month, and day marks; the year is optional. */
 export const CJK_DATE = /\b(?:\d{4}\s*(?:年|년)\s*)?\d{1,2}\s*(?:月|월)\s*\d{1,2}\s*(?:日|일)/;

@@ -214,11 +214,13 @@ describe('describeDelta', () => {
         text: new Intl.DateTimeFormat(locale, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(instant),
       }),
     ]);
-    const cjk = ['11月15日', '11월 15일', '12時30分', '12时30分', '12시 30분'].map((text, index) => node(`cjk-${String(index)}`, { text }));
-    const stable = [node('month', { text: '3月' }), node('version', { text: 'v2026.11.15' })];
+    const cjk = ['11月15日', '11월 15일', '2026. 11. 15.', '12時30分', '12时30分', '12시 30분'].map((text, index) =>
+      node(`cjk-${String(index)}`, { text }),
+    );
+    const stable = [node('month', { text: '3月' }), node('version', { text: 'v2026.11.15' }), node('ip', { text: 'Connected to 10.0.0.12' })];
     const end = nodes([heading, ...dates, ...cjk, ...stable]);
 
-    expect(appeared(nodes([heading]), end)).toEqual([{ text: '3月' }, { text: 'v2026.11.15' }]);
+    expect(appeared(nodes([heading]), end)).toEqual([{ text: '3月' }, { text: 'v2026.11.15' }, { text: 'Connected to 10.0.0.12' }]);
   });
 
   it('keeps alerts regardless of volatile text, and deduplicates alerts whose countdown ticked', () => {
