@@ -205,14 +205,20 @@ describe('describeDelta', () => {
 
   it('skips dates and times formatted for common locales while keeping a month-only label stable', () => {
     const instant = new Date('2026-11-15T12:30:00.000Z');
-    const volatile = ['ja-JP', 'zh-CN', 'ko-KR', 'de-DE', 'en-US'].map((locale, index) => {
-      const date = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(instant);
-      const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(instant);
-      return node(`date-${String(index)}`, { text: `${date} ${time}` });
-    });
-    const end = nodes([heading, ...volatile, node('month', { text: '3月' })]);
+    const locales = ['ja-JP', 'zh-CN', 'ko-KR', 'de-DE', 'en-US'];
+    const dates = locales.flatMap((locale, index) => [
+      node(`long-${String(index)}`, {
+        text: new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(instant),
+      }),
+      node(`numeric-${String(index)}`, {
+        text: new Intl.DateTimeFormat(locale, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(instant),
+      }),
+    ]);
+    const cjk = ['11月15日', '11월 15일', '12時30分', '12时30分', '12시 30분'].map((text, index) => node(`cjk-${String(index)}`, { text }));
+    const stable = [node('month', { text: '3月' }), node('version', { text: 'v2026.11.15' })];
+    const end = nodes([heading, ...dates, ...cjk, ...stable]);
 
-    expect(appeared(nodes([heading]), end)).toEqual([{ text: '3月' }]);
+    expect(appeared(nodes([heading]), end)).toEqual([{ text: '3月' }, { text: 'v2026.11.15' }]);
   });
 
   it('keeps alerts regardless of volatile text, and deduplicates alerts whose countdown ticked', () => {

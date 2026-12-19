@@ -27,6 +27,7 @@ describe('derivedReason', () => {
   it('names the date rule for a date or time the model reckoned', () => {
     expect(derivedReason('2026-09-03', 'Set the date to today', { note: 'Q3' })).toBe('date');
     expect(derivedReason('12/31/2026', 'pick the last day', undefined)).toBe('date');
+    expect(derivedReason('11/15/26', 'pick the last day', undefined)).toBe('date');
     expect(derivedReason('19-09-2026', 'pick tomorrow', undefined)).toBe('date');
     expect(derivedReason('09:30', 'book the morning slot', undefined)).toBe('date');
     expect(derivedReason('9:30am', 'book the morning slot', undefined)).toBe('date');
