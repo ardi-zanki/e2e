@@ -48,7 +48,7 @@
 
 import type { DerivedReason } from '../cache/trace.ts';
 import type { SemanticNode } from '../engine/surface.ts';
-import { CLOCK_TIME, DAY_MONTH_DATE, ISO_DATE, MONTH_DAY_DATE } from '../internal/dates.ts';
+import { CJK_CLOCK_TIME, CJK_DATE, CLOCK_TIME, DAY_MONTH_DATE, ISO_DATE, MONTH_DAY_DATE, NUMERIC_DATE } from '../internal/dates.ts';
 import type { JsonValue } from '../types.ts';
 
 /** What the step showed the model, which a typed value may have been read off. */
@@ -187,8 +187,10 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
 const DATE_OR_TIME = new RegExp(
   [
     ISO_DATE.source,
-    String.raw`\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b`,
+    NUMERIC_DATE.source,
+    CJK_DATE.source,
     CLOCK_TIME.source,
+    CJK_CLOCK_TIME.source,
     MONTH_DAY_DATE.source,
     DAY_MONTH_DATE.source,
   ].join('|'),

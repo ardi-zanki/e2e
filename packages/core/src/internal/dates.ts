@@ -9,8 +9,17 @@ const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
 /** An ISO 8601 calendar date (`YYYY-MM-DD`). */
 export const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
 
+/** A numeric date with a four-digit year, in either year-first or day-first order. */
+export const NUMERIC_DATE = /(?:\b\d{1,2}[/.]\d{1,2}[/.]\d{4}\b|\b\d{4}[/.]\d{1,2}[/.]\d{1,2}\b)/;
+
+/** A date written with Japanese, Chinese, or Korean year, month, and day marks. */
+export const CJK_DATE = /\d{4}\s*(?:年|년|[/.])\s*\d{1,2}\s*(?:月|월|[/.])\s*\d{1,2}\s*(?:日|일)?/;
+
 /** A clock time (`HH:MM` or `HH:MM:SS`), also with am or pm written against it (`5:42pm`); the match is the digits alone. */
 export const CLOCK_TIME = /\b\d{1,2}:\d{2}(?::\d{2})?(?=\b|[ap]\.?m\b)/i;
+
+/** A clock time written with Japanese or Korean hour and minute marks. */
+export const CJK_CLOCK_TIME = /\d{1,2}\s*(?:時|시)\s*\d{1,2}\s*(?:分|분)/;
 
 /** A month followed by day with optional year (e.g. `October 26th`, `Sep 8, 2026`). */
 export const MONTH_DAY_DATE = new RegExp(String.raw`\b${MONTH}\s+${DAY}(?:,?\s+\d{4})?\b`, 'i');

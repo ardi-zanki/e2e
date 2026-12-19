@@ -203,6 +203,18 @@ describe('describeDelta', () => {
     expect(appeared(nodes([heading]), stable)).toHaveLength(8);
   });
 
+  it('skips dates and times formatted for common locales while keeping a month-only label stable', () => {
+    const instant = new Date('2026-11-15T12:30:00.000Z');
+    const volatile = ['ja-JP', 'zh-CN', 'ko-KR', 'de-DE', 'en-US'].map((locale, index) => {
+      const date = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(instant);
+      const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(instant);
+      return node(`date-${String(index)}`, { text: `${date} ${time}` });
+    });
+    const end = nodes([heading, ...volatile, node('month', { text: '3月' })]);
+
+    expect(appeared(nodes([heading]), end)).toEqual([{ text: '3月' }]);
+  });
+
   it('keeps alerts regardless of volatile text, and deduplicates alerts whose countdown ticked', () => {
     const withAlert = nodes([heading, node('a', { role: 'alert', text: 'Session expires at 17:42' }), node('n', { text: 'Release pipeline' })]);
     expect(appeared(nodes([heading]), withAlert)).toEqual([{ role: 'alert', text: 'Session expires at 17:42' }, { text: 'Release pipeline' }]);

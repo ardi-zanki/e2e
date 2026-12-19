@@ -25,7 +25,7 @@
 
 import type { RedactedNode } from '../agent/observation.ts';
 import { describeTarget } from '../agent/actions.ts';
-import { CLOCK_TIME, DAY_MONTH_DATE, ISO_DATE, MONTH_DAY_DATE } from '../internal/dates.ts';
+import { CJK_CLOCK_TIME, CJK_DATE, CLOCK_TIME, DAY_MONTH_DATE, ISO_DATE, MONTH_DAY_DATE, NUMERIC_DATE } from '../internal/dates.ts';
 import { bound, collapseText } from '../internal/text.ts';
 import { descriptorTiers, fieldsEqual, tierView, type DescriptorField, type DescriptorTier } from './relocate.ts';
 import {
@@ -220,8 +220,11 @@ const VOLATILE_TEXT: readonly RegExp[] = [
   /\b\d+\s*(?:ms|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|months?|years?)\b/i,
   MONTH_DAY_DATE,
   DAY_MONTH_DATE,
+  NUMERIC_DATE,
+  CJK_DATE,
   ISO_DATE,
   CLOCK_TIME,
+  CJK_CLOCK_TIME,
 ];
 
 /**
