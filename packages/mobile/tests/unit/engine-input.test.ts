@@ -972,6 +972,17 @@ describe('deterministic actions', () => {
     await refusedWith(refuse({ width: 389.5, height: 500 }, { x: 201, y: 610 }), undefined, ownHint);
   });
 
+  it('marks a located node unplaced when its capture could not place the window on the screen', async () => {
+    const h = harness({ settle: false, transition: 0 });
+    await openHandle(h);
+    const locate = async () =>
+      (await h.handle.locate!({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Hidden', exact: true } } }, operation()))[0]!;
+
+    expect((await locate()).unplaced).toBeUndefined();
+    h.fake.respond('capture.snapshot', () => ORIGIN_UNKNOWN_SNAPSHOT);
+    expect((await locate()).unplaced).toBe(true);
+  });
+
   it('sends the same node swipe when the capture carries only part of the origin warning', async () => {
     const h = harness({ settle: false, transition: 0 });
     await openHandle(h);

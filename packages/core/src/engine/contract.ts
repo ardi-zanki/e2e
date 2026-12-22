@@ -261,6 +261,14 @@ export interface SemanticNode {
    */
   readonly origin?: ViewportPoint;
   /**
+   * The engine cannot tell where `rect` sits on the screen, as when a device
+   * app's window has no known position, so the box may be offset from
+   * `ViewportPoint` space. `tap({ position })` refuses such a node with
+   * `ACTION_FAILED` and sends nothing. Report it on the nodes `locate`
+   * returns.
+   */
+  readonly unplaced?: boolean;
+  /**
    * Platform selector that addresses this node within its own document, when
    * the platform has one. It is structural, not semantic: it survives the
    * content changes that rename a node, and a runner may store it to re-find

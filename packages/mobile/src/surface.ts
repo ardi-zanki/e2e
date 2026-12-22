@@ -1634,7 +1634,10 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       if (this.located.size <= MAX_LOCATED_REFS) break;
       this.located.delete(oldest);
     }
-    return matches.map((entry) => withEmptyState(entry.node));
+    return matches.map((entry) => {
+      const node = withEmptyState(entry.node);
+      return projected.originUnknown ? { ...node, unplaced: true } : node;
+    });
   }
 
   private locationApp(raw: RawSnapshot): string | undefined {

@@ -391,23 +391,14 @@ export class LocatorEngine {
     }
     const { node, count } = await this.readOne(expression, reads, 'empty', signal);
     if (node === null) return { node, count, stale: false };
-    const intersection = await this.measure(node, expression, reads, signal);
-    return intersection === undefined ? { node, count, stale: true } : { node, count, stale: false, intersection };
-  }
-
-  private async measure(
-    node: SemanticNode,
-    expression: LocatorExpression,
-    reads: ReadWindow,
-    signal: AbortSignal,
-  ): Promise<ViewportIntersection | undefined> {
     try {
-      return await reads.read((timeoutMs) =>
+      const intersection = await reads.read((timeoutMs) =>
         this.session.viewportIntersection(node.ref, { ...this.readOperation(timeoutMs), signal }),
       );
+      return { node, count, stale: false, intersection };
     } catch (cause) {
       const engineError = asEngineError(cause);
-      if (engineError?.code === 'NODE_STALE' && engineError.retryable) return undefined;
+      if (engineError?.code === 'NODE_STALE' && engineError.retryable) return { node, count, stale: true };
       throw translateLocatorError(cause, expression);
     }
   }
@@ -562,12 +553,7 @@ export class LocatorEngine {
         if (deadline.expired()) return false;
         const { node } = await this.tryRead(expression, reads);
         if (!isNodeVisible(node) || node.rect === undefined) return false;
-        if (this.session.measuresViewport) {
-          const placed = await this.measure(node, expression, reads, this.signal).catch((cause: unknown) => {
-            throw positionRefusal(cause, expression);
-          });
-          if (placed === undefined) return false;
-        }
+        if (node.unplaced === true) throw unplacedPosition(expression);
         origin = node.origin ?? node.rect;
         return true;
       },
@@ -768,12 +754,11 @@ function lateAction(kind: string, target: string): TestError {
   return new TestError('ACTION_FAILED', `operation timed out before the ${kind} was sent: ${target}`);
 }
 
-function positionRefusal(cause: unknown, expression: LocatorExpression): unknown {
-  if (!isE2EError(cause) || cause.code !== 'UNSUPPORTED_CAPABILITY') return cause;
-  return new ConfigurationError(
-    'UNSUPPORTED_CAPABILITY',
-    `nothing was tapped, the position inside ${describeExpression(expression)} cannot be placed on the screen; tap a screen point with screen.tapAt() instead (${cause.message})`,
-    { cause },
+function unplacedPosition(expression: LocatorExpression): TestError {
+  return new TestError(
+    'ACTION_FAILED',
+    `nothing was tapped, the box of ${describeExpression(expression)} cannot be placed on the screen; tap a screen point with screen.tapAt(), not one taken from that box`,
+    { details: locatorDetails(expression) },
   );
 }
 

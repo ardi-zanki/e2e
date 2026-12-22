@@ -282,7 +282,7 @@ which member. Two gaps are found as the handle opens:
 | `perform` + `actions` | `observe` | Node actions of the declared kinds, with platform actionability checks. |
 | `actions.modifiers: true` | `perform` | `modifiers` on `tap`, `doubleTap`, `multiTap`, and `secondaryTap`. |
 | `locate` | `observe` | `screen`, `Locator`, `expect(locator)`. |
-| `measureViewportIntersection` | `locate` | `expect(locator).toBeInViewport()`; refusing `tap({ position })` on a node it cannot place. |
+| `measureViewportIntersection` | `locate` | `expect(locator).toBeInViewport()`. |
 | `performAt` + `pointerActions` | `observe` | One pointer action at a viewport point, with no node behind it. |
 | `keyboard.{type,press,dismiss?}` | `observe` | Input to whatever holds focus. |
 | `screens.{list,focus,close,open?}` | `observe` | `context.screens()`, `context.waitForScreen()`, the window members of each screen, and with `open`, `context.newScreen()`. See [Screens](#screens). |
@@ -300,8 +300,7 @@ which member. Two gaps are found as the handle opens:
 
 `measureViewportIntersection(ref, call)` measures how much of a
 located node is inside the viewport for
-[`toBeInViewport`](/reference/expect#tobeinviewport) and before
-`tap({ position })` takes a point from the node's box, without scrolling or
+[`toBeInViewport`](/reference/expect#tobeinviewport), without scrolling or
 changing app state. Clip the box by the viewport and every clipping ancestor,
 such as a scroll container, `overflow: hidden`, or a frame.
 
@@ -1052,7 +1051,7 @@ The runner checks the shape at runtime:
 
 A `SemanticNode` carries `ref`, and when the platform has them, `role`,
 `name`, `text`, `value`, `selection`, `testId`, `inputPurpose`, `states`,
-`level`, `attributes`, `rect`, `origin`, `selector`, `framePath`,
+`level`, `attributes`, `rect`, `origin`, `unplaced`, `selector`, `framePath`,
 `childrenOutOfView`, and `children`. `states` holds the flags the platform
 reports, out of `checked`, `disabled`, `selected`, `expanded`, `pressed`,
 `focused`, `hidden`, `secure`, `readonly`, and `empty`.
@@ -1073,6 +1072,7 @@ reports, out of `checked`, `disabled`, `selected`, `expanded`, `pressed`,
 | `attributes` | Platform attributes: what `getAttribute` reads. Report a name the platform reads in any letter case, such as an HTML attribute's, in lower case: `getAttribute` tries the name as written, then in lower case. |
 | `rect` | The node's box in the top-level viewport's logical unit, the same space as `ViewportPoint`, for every node. An engine that measures a child document against its own viewport shifts the boxes by the boundary element's before reporting them. |
 | `origin` | The point an offset into the node is measured from, in `rect`'s space, when it is not `rect`'s top-left corner: a document element's padding box, inside its border, or the corner of a box a frame clipped `rect` from. `tap({ position })` adds the offset to it. |
+| `unplaced` | `true` when the engine cannot tell where `rect` sits on the screen, as on iOS when the window origin is unknown. `tap({ position })` then fails with `ACTION_FAILED` and sends nothing. Report it on the nodes `locate` returns. |
 | `selector` | A platform selector that addresses the node within its own document, when the platform has one. It is structural, not semantic: it survives the content changes that rename a node, and a runner may store it to re-find the node on a later run. It is never part of the node's identity, so what it resolves to is still checked before use. Anchor it on an attribute naming the node or one of its ancestors. Leave it out rather than make it positional all the way to the document root, since anything inserted above the node shifts such a path. |
 | `framePath` | The enclosing nested-document chain, as the selector of each boundary node, outermost first. Absent for nodes in the main document. |
 | `childrenOutOfView` | How many children the engine left out of `children` because they lie wholly out of view, such as the rows of a long list scrolled away; a scroll brings them into a later observation. Absent when every child read is listed. The harness shows it on the node's line, `(1125 more out of view)`, so the model does not take the rows listed for the whole list. |
