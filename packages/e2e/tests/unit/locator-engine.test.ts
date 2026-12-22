@@ -41,7 +41,7 @@ interface ScreenScript {
   resolve?: Array<(() => readonly NodeRef[] | Promise<readonly NodeRef[]>) | 'stale' | 'frame' | 'failure' | 'foreign-stale'>;
   nodes?: Array<() => SemanticNode>;
   perform?: Array<(() => void) | 'stale' | 'committed' | 'not-actionable' | 'foreign-stale'>;
-  measure?: Array<'stale' | 'stale-final' | 'foreign-stale'>;
+  measure?: Array<'stale' | 'stale-final' | 'foreign-stale' | 'unplaced'>;
 }
 
 function foreignStale(retryable: boolean): Error {
@@ -104,6 +104,7 @@ function makeEngine(script: ScreenScript, options: { actionTimeout?: number; bud
         if (step === 'stale') throw new EngineError('NODE_STALE', 'stale', { retryable: true });
         if (step === 'stale-final') throw new EngineError('NODE_STALE', 'stale', { retryable: false });
         if (step === 'foreign-stale') throw foreignStale(true);
+        if (step === 'unplaced') throw new EngineError('UNSUPPORTED_CAPABILITY', 'the window has no known position', { retryable: false });
         return { intersects: true, ratio: 1 };
       },
   } as unknown as TargetSession;
@@ -388,6 +389,16 @@ describe('LocatorEngine perform contract', () => {
       { point: { x: 15, y: 26 }, action: { kind: 'tap' } },
       { point: { x: 23, y: 34 }, action: { kind: 'tap' } },
     ]);
+  });
+
+  it('sends no positioned tap from a box the engine cannot place on the screen', async () => {
+    const boxed: SemanticNode = { ...NODE, rect: { x: 10, y: 20, width: 100, height: 40 } };
+    const { engine, performed } = makeEngine({ nodes: [() => boxed, () => boxed], measure: ['unplaced'] });
+    await expect(engine.performWithin(EXPRESSION, { x: 5, y: 6 }, { kind: 'tap' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_CAPABILITY',
+      message: expect.stringContaining('screen.tapAt()'),
+    });
+    expect(performed).toEqual([{ kind: 'scrollIntoView' }]);
   });
 
   it('polls a positioned tap until its node is visible with a box', async () => {

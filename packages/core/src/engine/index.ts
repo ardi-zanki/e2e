@@ -181,9 +181,10 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
   readonly pointerActions?: EnginePointerActions;
   /**
    * Requires `locate`. How much of a node `locate` returned is inside the
-   * viewport, for `toBeInViewport`, without scrolling. Throw `NODE_STALE` if
-   * the node no longer binds, and `UNSUPPORTED_CAPABILITY` for a node whose
-   * geometry the platform does not report.
+   * viewport, for `toBeInViewport` and before a positioned tap, without
+   * scrolling. Throw `NODE_STALE` if the node no longer binds, and
+   * `UNSUPPORTED_CAPABILITY` for a node whose geometry the platform does not
+   * report.
    */
   measureViewportIntersection?(ref: NodeRef, call: EngineCall): Promise<ViewportIntersection>;
   /**

@@ -282,7 +282,7 @@ which member. Two gaps are found as the handle opens:
 | `perform` + `actions` | `observe` | Node actions of the declared kinds, with platform actionability checks. |
 | `actions.modifiers: true` | `perform` | `modifiers` on `tap`, `doubleTap`, `multiTap`, and `secondaryTap`. |
 | `locate` | `observe` | `screen`, `Locator`, `expect(locator)`. |
-| `measureViewportIntersection` | `locate` | `expect(locator).toBeInViewport()`. |
+| `measureViewportIntersection` | `locate` | `expect(locator).toBeInViewport()`; refusing `tap({ position })` on a node it cannot place. |
 | `performAt` + `pointerActions` | `observe` | One pointer action at a viewport point, with no node behind it. |
 | `keyboard.{type,press,dismiss?}` | `observe` | Input to whatever holds focus. |
 | `screens.{list,focus,close,open?}` | `observe` | `context.screens()`, `context.waitForScreen()`, the window members of each screen, and with `open`, `context.newScreen()`. See [Screens](#screens). |
@@ -300,7 +300,8 @@ which member. Two gaps are found as the handle opens:
 
 `measureViewportIntersection(ref, call)` measures how much of a
 located node is inside the viewport for
-[`toBeInViewport`](/reference/expect#tobeinviewport), without scrolling or
+[`toBeInViewport`](/reference/expect#tobeinviewport) and before
+`tap({ position })` takes a point from the node's box, without scrolling or
 changing app state. Clip the box by the viewport and every clipping ancestor,
 such as a scroll container, `overflow: hidden`, or a frame.
 
