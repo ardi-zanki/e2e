@@ -80,6 +80,7 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
 const DATE_OR_TIME = new RegExp(
   [
     ISO_DATE.source,
+    String.raw`\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b`,
     NUMERIC_DATE.source,
     CJK_DATE.source,
     CLOCK_TIME.source,

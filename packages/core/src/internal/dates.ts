@@ -4,7 +4,14 @@ const DAY = String.raw`\d{1,2}(?:st|nd|rd|th|\.)?`;
 
 export const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
 
-export const NUMERIC_DATE = /(?<!\d\.)(?:\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{4}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{1,2}\b)(?!\.\d)/;
+export const NUMERIC_DATE = new RegExp(
+  String.raw`(?<!\d\.)(?:${[
+    String.raw`\b\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})\b`,
+    String.raw`\b\d{1,2}\.\s*\d{1,2}\.\s*\d{4}\b`,
+    String.raw`\b[0-3]\d\.[0-3]\d\.\d{2}\b`,
+    String.raw`\b\d{4}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{1,2}\b`,
+  ].join('|')})(?!\.\d)`,
+);
 
 export const CJK_DATE = /\b(?:\d{4}\s*(?:年|년)\s*)?\d{1,2}\s*(?:月|월)\s*\d{1,2}\s*(?:日|일)/;
 
