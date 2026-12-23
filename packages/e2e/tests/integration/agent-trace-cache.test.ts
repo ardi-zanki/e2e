@@ -188,6 +188,16 @@ test('cached step increments twice', async ({ app, agent, screen }) => {
 });
 `;
 
+const CHECKED_ACT_BEFORE_SOFT_FAILURE_SUITE = `import { test, expect } from 'e2e';
+
+test('cached step increments twice', async ({ app, agent, screen }) => {
+  await app.open();
+  await agent.act('increment the counter twice');
+  await expect(screen.getByRole('status')).toHaveText('2');
+  await expect.soft(screen.getByRole('status')).toHaveText('9', { timeout: 500 });
+});
+`;
+
 describe('trace cache: unconfirmed traces are withheld and poisoned entries evicted', () => {
   aroundAll(withAcceleratedClock);
 
@@ -246,9 +256,12 @@ describe('trace cache: unconfirmed traces are withheld and poisoned entries evic
     expect(readdirSync(cacheDir(project))).toHaveLength(0);
   }, 240_000);
 
-  it('saves a step that ran after a soft failure and was checked afterwards', async () => {
+  it.each([
+    ['ran after a soft failure and was checked afterwards', SOFT_FAILURE_BEFORE_ACT_SUITE],
+    ['was checked before a soft failure', CHECKED_ACT_BEFORE_SOFT_FAILURE_SUITE],
+  ])('saves a step that %s', async (_when, suite) => {
     project?.cleanup();
-    project = createProject({ 'tests/act.e2e.ts': SOFT_FAILURE_BEFORE_ACT_SUITE });
+    project = createProject({ 'tests/act.e2e.ts': suite });
     const outcome = await runExisting(project, options());
     expect(outcome.exitCode).toBe(1);
     expect(actStep(outcome).cache?.write).toBe('saved');
