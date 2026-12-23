@@ -156,6 +156,10 @@ export function isSessionAlreadyActive(cause: unknown): boolean {
   return SESSION_ALREADY_ACTIVE.test(normalizeAgentDeviceError(cause).message);
 }
 
+export function isProviderRefusal(error: unknown): boolean {
+  return error instanceof Error && details(error.cause).reason === 'provider-refused';
+}
+
 export function translateError(cause: unknown, operation: string, where?: string): Error {
   if (isClassified(cause)) return cause;
   if (cause instanceof Error && cause.name === 'AbortError') return cancelled(`${operation} cancelled`);
@@ -257,7 +261,7 @@ export function appNotInstalled(error: unknown, app: string, where: string | und
   const location = where === undefined ? '' : ` (${where})`;
   return new ConfigurationError(
     'TEST_SETUP_FAILED',
-    `${operation} ${app} failed: ${app} is not installed on the device${location}. Check the bundle id or package name. Install the build with app.install(path), or set the target's app.appPath and call app.install().`,
+    `${operation} ${app} failed: ${app} is not installed on the device${location}. Check the bundle id or package name. Install the build with app.install(path), or set the engine's app.appPath and call app.install().`,
     { cause: error.cause },
   );
 }

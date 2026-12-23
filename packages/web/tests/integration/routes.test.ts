@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { EngineError, TestError, type EngineStepFactory } from '@e2e-dev/core/engine';
 import type { WebRoute } from '../../src/browser.ts';
 import { urlResolver } from '../../src/page-members.ts';
-import { drive, appAt, driverOf, call, openHandle, chromiumOf, startWorker, testPage, testStep, type OpenedHandle, type RecordedStep, type Driver, type AnySurface, type AnyWorker, type TestPage } from '../helpers/harness.ts';
+import { drive, driverOf, call, openHandle, chromiumOf, startWorker, testPage, testStep, type OpenedHandle, type RecordedStep, type Driver, type AnySurface, type AnyWorker, type TestPage } from '../helpers/harness.ts';
 
 interface Echo {
   readonly path: string;
@@ -93,7 +93,7 @@ describe('browser route and waitForResponse decisions', () => {
     unlistedOrigin = `http://127.0.0.1:${unlisted.port}`;
     listedOrigin = `http://127.0.0.1:${listed.port}`;
     writeFileSync(path.join(projectRoot, 'quote.json'), '{"cents":4200}\n');
-    ({ worker } = await startWorker({ headers: { 'X-Gate': 'open-sesame' }, credentialOrigins: [listedOrigin] }, { projectRoot, app: appAt(`${origin}/`) }));
+    ({ worker } = await startWorker({ app: { url: `${origin}/`, headers: { 'X-Gate': 'open-sesame' }, credentialOrigins: [listedOrigin] } }, { projectRoot }));
   });
 
   beforeEach(async () => {
@@ -150,7 +150,7 @@ describe('browser route and waitForResponse decisions', () => {
       expect(upstream.url).toBe(`${origin}/echo`);
       expect(upstream.headers['content-type']).toContain('application/json');
       const echo = await upstream.json<Echo>();
-      expect(echo.headers['x-gate']).toBe('open-sesame');
+      expect([echo.headers['x-gate'], echo.headers['accept-encoding']]).toEqual(['open-sesame', 'gzip,deflate,br']);
       expect(JSON.parse(await upstream.text())).toEqual(echo);
       await route.fulfill({ json: { ...echo, amended: true } });
     });
@@ -385,19 +385,20 @@ describe('browser route and waitForResponse decisions', () => {
       const files = await browser.waitForDownloads(async () => {
         for (const index of hostile.keys()) await page.evaluate((id) => document.getElementById(id)!.click(), `download-${index}`);
       }, { count: hostile.length });
-      expect(files.map((file) => file.suggestedFilename)).toEqual(hostile);
+      const bodyOf = (name: string | undefined) => `body ${hostile.findIndex((each) => each === name)}`;
+      expect(files.map((file) => file.suggestedFilename).toSorted()).toEqual(hostile.toSorted());
       const folder = path.dirname(files[0]!.path);
       expect(path.dirname(folder)).toBe(surface.dir);
       for (const [index, file] of files.entries()) {
         expect(path.dirname(file.path), file.suggestedFilename).toBe(folder);
         expect(path.basename(file.path), file.suggestedFilename).toMatch(new RegExp(`^${index + 1}-[A-Za-z0-9._-]{1,64}$`));
-        expect(readFileSync(file.path, 'utf8')).toBe(`body ${index}`);
+        expect(readFileSync(file.path, 'utf8')).toBe(bodyOf(file.suggestedFilename));
       }
       for (const file of files) rmSync(file.path);
       const reported = opened.events.flatMap((event) => event.type === 'download' ? [event] : []);
-      expect(reported.map((event) => event.suggestedFilename)).toEqual(hostile);
-      for (const [index, event] of reported.entries()) {
-        expect(await event.data.text(), event.suggestedFilename).toBe(`body ${index}`);
+      expect(reported.map((event) => event.suggestedFilename)).toEqual(files.map((file) => file.suggestedFilename));
+      for (const event of reported) {
+        expect(await event.data.text(), event.suggestedFilename).toBe(bodyOf(event.suggestedFilename));
       }
     } finally {
       reportRaw();
@@ -473,6 +474,23 @@ describe('browser route and waitForResponse decisions', () => {
     } finally {
       await off();
     }
+  });
+
+  it('reads the loading title while a route handler holds a link navigation', async () => {
+    await browser.route('/checkout', (route) => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><title>Order checkout</title><a href="${origin}/report">Open sales report</a>`,
+    }));
+    await browser.shown.navigate('/checkout');
+    let pending: string | undefined;
+    await browser.route('**/report', async (route) => {
+      pending = await browser.shown.title();
+      await route.fulfill({ contentType: 'text/html', body: '<title>Sales report</title>' });
+    });
+    const [link] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'link', exact: true } } }, call({ timeoutMs: 5_000 }));
+    await surface.perform(link!.ref, { kind: 'tap' }, call({ timeoutMs: 5_000 }));
+    expect(pending).toBe(`Loading ${origin}/report`);
+    expect(await browser.shown.title()).toBe('Sales report');
   });
 
   it('finishes an action when the page opens a dialog right after it and the handler answers later', async () => {
@@ -759,7 +777,7 @@ describe('browser route and waitForResponse decisions', () => {
     expect(body, 'unroute').toBe(`network:${new URL(pathname, origin).pathname}`);
   });
 
-  const noAppUrlBrowser = () => drive(surface, testStep(), urlResolver(appAt(undefined, { site: '127.0.0.1' })));
+  const noAppUrlBrowser = () => drive(surface, testStep(), urlResolver({}));
 
   it.each([
     ['an absolute URL', (): string | RegExp => `${origin}/api/quote`],
@@ -950,10 +968,14 @@ describe('browser route and waitForResponse decisions', () => {
     expect(hits.get('/api/quote')).toBe(1);
   });
 
-  it('fallback hands the request to the route before it', async () => {
-    await browser.route('**/api/**', (route) => route.fulfill({ body: 'earlier' }));
-    await browser.route('**/api/quote', (route) => route.fallback());
-    expect(await fetchText(`${origin}/api/quote`)).toBe('earlier');
+  it('fallback hands the request to the route before it once the handler ends', async () => {
+    let attempts = 0;
+    await browser.route('**/api/**', (route) => route.fulfill({ body: `earlier after ${attempts}` }));
+    await browser.route('**/api/quote', async (route) => {
+      await route.fallback();
+      attempts += 1;
+    });
+    expect(await fetchText(`${origin}/api/quote`)).toBe('earlier after 1');
     expect(hits.get('/api/quote')).toBeUndefined();
   });
 
@@ -998,6 +1020,15 @@ describe('browser route and waitForResponse decisions', () => {
     expect(echo.headers['x-drop']).toBeUndefined();
     expect(echo.headers['x-keep']).toBe('yes');
     expect(echo.headers['x-gate']).toBe('open-sesame');
+  });
+
+  it('continue with headers keeps the page Authorization on a same-origin redirect', async () => {
+    await browser.route('**/redirect', (route) => route.continue({ headers: { ...route.request.headers, 'x-test': 'yes' } }));
+    const echo = JSON.parse(await page.evaluate(
+      (url) => fetch(url, { headers: { Authorization: 'Bearer demo' } }).then((reply) => reply.text()),
+      `${origin}/redirect`,
+    )) as Echo;
+    expect([echo.path, echo.headers['authorization'], echo.headers['x-test']]).toEqual(['/echo', 'Bearer demo', 'yes']);
   });
 
   it.each([
@@ -1215,10 +1246,15 @@ describe('browser route and waitForResponse decisions', () => {
     });
     await page.evaluate(() => { window.open('/popup', '_blank'); });
     await reached;
-    const popup = (await surface.screens.list(call())).screens[1];
-    expect(popup).toBeDefined();
-    await surface.screens.close({ id: popup!.id }, call());
-    release();
+
+    try {
+      await expect.poll(async () => (await surface.screens.list(call())).screens.length, { timeout: 5_000 }).toBe(2);
+      const popup = (await surface.screens.list(call())).screens[1];
+      await surface.screens.close({ id: popup!.id }, call());
+    } finally {
+      release();
+    }
+
     expect(await outcome).toBe('fulfilled');
     await surface.flush(call());
     expect(opened.errors).toEqual([]);

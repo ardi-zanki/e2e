@@ -19,6 +19,7 @@ import { Ffmpeg } from '../../src/chromium/ffmpeg.ts';
 import * as launch from '../../src/chromium/launch.ts';
 import { CdpNetworkManager } from '../../src/chromium/network.ts';
 import { CdpNetworkTrace } from '../../src/chromium/network-trace.ts';
+import { WORLD_NAME } from '../../src/chromium/page.ts';
 import { attachPersistentChromium } from '../../src/chromium/recovery.ts';
 import { exportStorageState, importStorageState } from '../../src/chromium/storage.ts';
 import { TargetRouter } from '../../src/chromium/targets.ts';
@@ -28,7 +29,7 @@ import * as install from '../../src/install.ts';
 import { selectorNode } from '../../src/locators.ts';
 import { parseStorageState, restoreStorage, serializeStorageState } from '../../src/storage-state.ts';
 import { BackgroundHandlers } from '../../src/support.ts';
-import { appAt, chromiumOf, driverOf, openHandle, startWorker, testPage } from '../helpers/harness.ts';
+import { chromiumOf, driverOf, openHandle, startWorker, testPage } from '../helpers/harness.ts';
 import { closeRemoteChrome, launchRemoteChrome, type RemoteChrome } from '../helpers/cdp-host.ts';
 import { blobBytes, decodePng } from '../helpers/png.ts';
 
@@ -81,7 +82,7 @@ async function listen() {
       res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Length': body.length });
       res.end(body);
     } else if (req.url === '/corrupt') {
-      res.writeHead(200, { 'Content-Encoding': 'gzip' });
+      res.writeHead(200, { 'Content-Encoding': 'gzip', 'Set-Cookie': 'session=renewed; Path=/' });
       res.end('{"ok":true}');
     } else if (req.url === '/encoded') {
       res.writeHead(200, { 'Content-Encoding': 'custom' });
@@ -265,7 +266,7 @@ describe('direct Chromium services', () => {
   });
 
   it('closes the remaining tabs even when the first close fails', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const surface = chromiumOf((await openHandle(worker)).handle);
       await testPage(surface);
@@ -280,7 +281,7 @@ describe('direct Chromium services', () => {
   });
 
   it('disposes the browser context even when a session never finishes detaching', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const opened = await openHandle(worker);
       const surface = chromiumOf(opened.handle);
@@ -303,6 +304,7 @@ describe('direct Chromium services', () => {
       throw new Error('lease release failed');
     });
     const engine = web({
+      app: { url: app.origin },
       browser: {
         name: 'test-provider',
         scope: 'attempt',
@@ -313,7 +315,6 @@ describe('direct Chromium services', () => {
     const prepared = await engine.provision!({
       runId: 'run-1',
       targetName: 'web',
-      app: appAt(app.origin),
       projectRoot: process.cwd(),
       headed: false,
       demand: 1,
@@ -321,10 +322,7 @@ describe('direct Chromium services', () => {
       onEvent() {},
     });
     const resource = prepared.resources?.[0];
-    const { worker } = await startWorker(engine, {
-      app: appAt(app.origin),
-      ...(resource === undefined ? {} : { resource }),
-    });
+    const { worker } = await startWorker(engine, resource === undefined ? {} : { resource });
     try {
       const opened = await openHandle(worker);
       const surface = chromiumOf(opened.handle);
@@ -346,7 +344,7 @@ describe('direct Chromium services', () => {
   });
 
   it('retries screenshot capture with fresh masks when a child iframe navigates inside the capture window, without retrying invalid clips', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const opened = await openHandle(worker);
       const surface = chromiumOf(opened.handle);
@@ -429,7 +427,7 @@ describe('direct Chromium services', () => {
   });
 
   it('lets a one-shot route replace itself during first-screen navigation', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const { handle, errors } = await openHandle(worker);
       const driver = driverOf(handle);
@@ -453,7 +451,7 @@ describe('direct Chromium services', () => {
   });
 
   it.each(['setup', 'route replay'])('keeps concurrent route changes during storage replacement: %s', async (phase) => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     let resume!: () => void;
     const held = new Promise<string>((resolve) => { resume = () => resolve(dir); });
     try {
@@ -488,7 +486,7 @@ describe('direct Chromium services', () => {
   });
 
   it('closes an app popup whose network setup failed', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const surface = chromiumOf((await openHandle(worker)).handle);
       const main = await testPage(surface);
@@ -503,7 +501,7 @@ describe('direct Chromium services', () => {
   });
 
   it('keeps applying scripts and clock changes when a background tab closes mid-call', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const surface = chromiumOf((await openHandle(worker)).handle);
       const main = await testPage(surface);
@@ -572,7 +570,7 @@ describe('direct Chromium services', () => {
     expect(errors).toEqual([]);
   });
 
-  it('decodes supported route.fetch encodings, keeps the upstream encoding headers, and rejects an undecodable body', async () => {
+  it('decodes supported route.fetch encodings, keeps the upstream encoding headers, and rejects an undecodable body after storing its cookies', async () => {
     const { manager, errors } = network();
     await manager.attachSession(session);
     await navigate(session);
@@ -597,6 +595,7 @@ describe('direct Chromium services', () => {
       await route.fulfill({ body });
     }, call());
     expect(await evaluate("fetch('/corrupt').then(r => r.text())")).toContain("route.fetch failed: failed to decompress 'gzip' encoding: Error: incorrect header check");
+    expect(await evaluate('document.cookie')).toContain('session=renewed');
     expect(errors).toEqual([]);
   });
 
@@ -810,6 +809,30 @@ describe('direct Chromium services', () => {
     }, session.sessionId);
     expect(manager['sessions'].get(session)?.redirects.size).toBe(0);
     connection.detachSession(worker.sessionId);
+  });
+
+  it('continues a cross-origin redirect hop paused before Chromium announces it, without routing it', async () => {
+    const { manager } = network();
+    await manager.attachSession(session);
+    const routed: string[] = [];
+    await manager.addRoute('**/*', (route) => {
+      routed.push(route.request.url);
+      return route.continue();
+    }, call());
+    using send = vi.spyOn(connection, 'send').mockResolvedValue({});
+    const first = { url: resolveUrl('/orders'), method: 'POST', headers: {}, postData: 'sku=1' };
+    const second = { ...first, url: other.origin + '/eu/orders' };
+    const requestId = 'cross-origin-redirect';
+    const initiator = { type: 'script' };
+    session.emit('Network.requestWillBeSent', { requestId, request: first, initiator });
+    session.emit('Fetch.requestPaused', { requestId: 'first', networkId: requestId, request: first });
+    session.emit('Fetch.requestPaused', { requestId: 'second', networkId: requestId, request: second });
+    session.emit('Network.requestWillBeSent', {
+      requestId, request: second, initiator, redirectResponse: { url: first.url, status: 307, headers: {} },
+    });
+    session.emit('Network.loadingFinished', { requestId });
+    expect(routed).toEqual([first.url]);
+    expect(send).toHaveBeenCalledWith('Fetch.continueRequest', { requestId: 'second' }, session.sessionId);
   });
 
   it('reads and releases an iframe document that finishes in a different renderer', async () => {
@@ -1314,7 +1337,7 @@ describe('direct Chromium services', () => {
   });
 
   it('exports local storage and IndexedDB after closing the last tab and before reopening a restored origin', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const { handle, events } = await openHandle(worker);
       const tab = await testPage(handle);
@@ -1451,7 +1474,7 @@ process.stdin.on('end', () => {
   });
 
   it('sends upload bytes to a connected browser without exposing the local path', async () => {
-    const { worker } = await startWorker({ connect: { cdpEndpoint: () => chrome.endpoint } }, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin }, connect: { cdpEndpoint: () => chrome.endpoint } });
     try {
       const surface = chromiumOf((await openHandle(worker)).handle);
       const tab = await testPage(surface);
@@ -1469,7 +1492,7 @@ process.stdin.on('end', () => {
   });
 
   it('routes and observes dedicated worker fetches with the configured headers', async () => {
-    const { worker } = await startWorker({ headers: { 'X-Gate': 'open' } }, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin, headers: { 'X-Gate': 'open' } } });
     try {
       const surface = chromiumOf((await openHandle(worker)).handle);
       const tab = await testPage(surface);
@@ -1504,7 +1527,7 @@ process.stdin.on('end', () => {
   });
 
   it('gives a service worker in another renderer the configured user agent, locale and time zone', async () => {
-    const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE', timezoneId: 'Pacific/Chatham' }, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE', timezoneId: 'Pacific/Chatham', app: { url: app.origin } });
     try {
       const tab = await testPage((await openHandle(worker)).handle);
       await tab.goto(resolveUrl('/isolated'));
@@ -1524,7 +1547,7 @@ process.stdin.on('end', () => {
   });
 
   it('records service-worker console output from the first script instruction', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const { handle, events } = await openHandle(worker);
       const tab = await testPage(handle);
@@ -1537,7 +1560,7 @@ process.stdin.on('end', () => {
   });
 
   it('keeps a page fetching through its service worker after an update restarts the old version', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const tab = await testPage((await openHandle(worker)).handle);
       await tab.goto(app.origin);
@@ -1568,7 +1591,7 @@ process.stdin.on('end', () => {
   });
 
   it('starts a shared worker that no handle sets up', async () => {
-    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    const { worker } = await startWorker({ app: { url: app.origin } });
     try {
       const tab = await testPage((await openHandle(worker)).handle);
       await tab.goto(app.origin);
@@ -1823,27 +1846,44 @@ process.stdin.on('end', () => {
     await binding.browser.close();
     const tab = await page();
     await navigate(tab.session);
-    const key = JSON.stringify(CLOSED_SHADOW_ROOTS_KEY);
-    await evaluate(`globalThis[Symbol.for(${key})] = true; document.body.append(document.createElement('iframe')); true`, tab.session);
+    const engineWorlds = new Map<Session, number[]>();
+    const inEngineWorld = async (expression: string, tabSession: Session, world = 0): Promise<unknown> => {
+      const { result, exceptionDetails } = await tabSession.send('Runtime.evaluate', { expression, contextId: engineWorlds.get(tabSession)![world]!, returnByValue: true });
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    };
+    const makeEngineWorlds = async (tabSession: Session): Promise<void> => {
+      const { frameTree } = await tabSession.send('Page.getFrameTree');
+      const frameIds = [frameTree, ...frameTree.childFrames ?? []].map(({ frame }) => frame.id);
+      const made = await Promise.all(frameIds.map((frameId) => tabSession.send('Page.createIsolatedWorld', { frameId, worldName: WORLD_NAME })));
+      engineWorlds.set(tabSession, made.map(({ executionContextId }) => executionContextId));
+    };
+    const track = `globalThis[Symbol.for(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)})] = true`;
+    await evaluate(`${track}; document.body.append(document.createElement('iframe')); true`, tab.session);
     const identity = { contextId: binding.contextId, target: { targetId: tab.targetId, browserContextId: binding.contextId } };
     await expect(attachPersistentChromium(endpoint, call(), identity)).rejects.toThrow('closed shadow root tracking is unavailable');
-    await evaluate(`frames[0][Symbol.for(${key})] = true`, tab.session);
+    await makeEngineWorlds(tab.session);
+    await inEngineWorld(track, tab.session);
+    await expect(attachPersistentChromium(endpoint, call(), identity)).rejects.toThrow('closed shadow root tracking is unavailable');
+    await inEngineWorld(track, tab.session, 1);
     const frame = await otherFrame(tab.session);
     await expect(attachPersistentChromium(endpoint, call(), identity)).rejects.toThrow('closed shadow root tracking is unavailable');
-    await evaluate(`globalThis[Symbol.for(${key})] = true`, frame);
+    await makeEngineWorlds(frame);
+    await inEngineWorld(track, frame);
     const background = await page();
     const both = { ...identity, otherTargetIds: [background.targetId] };
     await expect(attachPersistentChromium(endpoint, call(), both)).rejects.toThrow('closed shadow root tracking is unavailable');
-    await evaluate(`globalThis[Symbol.for(${key})] = true`, background.session);
+    await makeEngineWorlds(background.session);
+    await inEngineWorld(track, background.session);
     const registry = JSON.stringify(REGISTRY_KEY);
     for (const source of [tab.session, background.session, frame]) {
-      await evaluate(`document.body[Symbol.for('e2e.observation.ref')] = 'n1';
+      await inEngineWorld(`document.body[Symbol.for('e2e.observation.ref')] = 'n1';
         globalThis[Symbol.for(${registry})] = new Map([['n1', new WeakRef(document.body)]]); true`, source);
     }
     const recovered = await attachPersistentChromium(endpoint, call(), both);
     expect(recovered.identity).toEqual(identity);
     for (const source of [tab.session, background.session, frame]) {
-      expect(await evaluate(`[globalThis[Symbol.for(${registry})].size, Symbol.for('e2e.observation.ref') in document.body]`, source)).toEqual([0, false]);
+      expect(await inEngineWorld(`[globalThis[Symbol.for(${registry})].size, Symbol.for('e2e.observation.ref') in document.body]`, source)).toEqual([0, false]);
     }
     await recovered.browser.close();
     await root.send('Target.closeTarget', { targetId: background.targetId });

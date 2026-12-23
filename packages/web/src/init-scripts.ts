@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ConfigurationError, TestError, validateJsonValue, type EngineDoctorCheck, type JsonValue } from '@e2e-dev/core/engine';
-import { KEEP_NAMES_HELPER, pageFunctionSource } from './evaluation.ts';
+import { ConfigurationError, TestError, type EngineDoctorCheck, type JsonValue } from '@e2e-dev/core/engine';
+import { KEEP_NAMES_HELPER, pageFunctionSource, snapshotArgument } from './evaluation.ts';
 import { describe, message } from './support.ts';
 
 /**
@@ -60,9 +60,9 @@ export async function testInitScriptSource(
   if (argument !== undefined && typeof script !== 'function') {
     throw new TestError('INVALID_ARGUMENT', 'context.addInitScript takes an argument only with a function script');
   }
-  validateJsonValue(argument?.arg, 'addInitScript argument');
+  const arg = snapshotArgument(argument?.arg, 'addInitScript argument');
   try {
-    return await initScriptSource(script, argument?.arg as JsonValue | undefined, resolvePath);
+    return await initScriptSource(script, arg, resolvePath);
   } catch (cause) {
     throw new TestError('INVALID_ARGUMENT', `context.addInitScript ${message(cause)}`, { cause });
   }
@@ -98,7 +98,7 @@ async function initScriptSource(
 ): Promise<string> {
   if (typeof script === 'string') return script;
   if (typeof script === 'function') {
-    return `(() => {\n${KEEP_NAMES_HELPER}\n(${pageFunctionSource(script)}\n)(${arg === undefined ? '' : jsonLiteral(arg)});\n})();`;
+    return `(() => {\n${KEEP_NAMES_HELPER}\n(${pageFunctionSource(script)}\n)(${arg === undefined ? 'undefined' : jsonLiteral(arg)});\n})();`;
   }
   const file = resolvePath(script.path);
   try {

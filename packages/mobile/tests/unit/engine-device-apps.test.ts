@@ -315,13 +315,11 @@ describe('context apps and settings', () => {
       expect(h.fake.calls.length).toBeGreaterThan(before);
       for (const call of h.fake.calls.slice(before)) expect(call.args).toMatchObject(selection);
     }
+    const beforeReset = h.fake.calls.length;
     await h.handle.reset!(operation());
-    expect(h.fake.lastArgs('settings.update')).toEqual({
-      ...selection,
-      setting: 'clear-app-state',
-      state: 'clear',
-      app: 'com.example.app',
-    });
+    const resetCalls = h.fake.calls.slice(beforeReset);
+    expect(resetCalls[0]?.args).toEqual({ ...selection, setting: 'clear-app-state', state: 'clear', app: 'com.example.app' });
+    for (const call of resetCalls) expect(call.args).toMatchObject({ ...selection, app: 'com.example.app' });
     await h.handle.dispose(cleanup());
   });
 
@@ -381,12 +379,12 @@ describe('context apps and settings', () => {
     await openHandle(h);
     const cases: ReadonlyArray<readonly [string, string]> = [
       ['myapp://reset?token=SECRET#HASH', 'myapp://reset'],
-      ['/reset?token=SECRET#HASH', 'myapp://reset'],
+      ['/reset?token=SECRET#HASH', '/reset'],
       ['myapp://user:secret@example/test', 'myapp://example/test'],
-      ['/user:secret@example/test', 'myapp://example/test'],
+      ['/user:secret@example/test', ''],
     ];
     for (const [link, expectedLabel] of cases) {
-      expect(navigationLabel(link, 'myapp://')).toBe(expectedLabel);
+      expect(navigationLabel(link)).toBe(expectedLabel);
       h.fake.respond('apps.open', () => { throw new Error(`ECONNREFUSED ${link}`); });
       const error = await navigatorFor(h)(link).catch((cause: unknown) => cause);
       expect(error).toMatchObject({ code: 'ENGINE_FAILURE' });
@@ -399,17 +397,17 @@ describe('context apps and settings', () => {
   it('screen.navigate opens a link into the pinned app or a named one, and the location follows the app it landed in', async () => {
     const h = harness();
     await openHandle(h);
-    h.fake.respond('apps.open', () => ({ session: 's', appName: 'Benchmark', appBundleId: 'dev.e2e.benchmark', identifiers: {} }));
     h.fake.respond('capture.snapshot', () => ({ nodes: SETTINGS_NODES }));
     const before = h.fake.calls.length;
     const navigate = navigatorFor(h);
     await navigate('e2e-benchmark://orders/42?token=abc');
+    h.fake.respond('apps.open', () => ({ session: 's', appName: 'Safari', appBundleId: 'com.apple.mobilesafari', identifiers: {} }));
     await navigate('https://example.com/verify', { app: 'com.apple.mobilesafari' });
     expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
       ['apps.open', { snapshot: false, platform: 'ios', app: 'Settings', url: 'e2e-benchmark://orders/42?token=abc' }],
       ['apps.open', { snapshot: false, platform: 'ios', app: 'com.apple.mobilesafari', url: 'https://example.com/verify' }],
     ]);
-    expect((await h.handle.observe!({}, operation())).location).toBe('dev.e2e.benchmark / General');
+    expect((await h.handle.observe!({}, operation())).location).toBe('com.apple.mobilesafari / General');
   });
 
   it('agent navigate joins paths on app.linkBase, restricts schemes, and requires linkBase for paths', async () => {
@@ -509,6 +507,7 @@ describe('context apps and settings', () => {
       permission('location', 'deny'),
       ...fresh,
       ['settings.update', { platform: 'ios', setting: 'clear-app-state', state: 'clear', app: 'com.example.app' }],
+      permission('all', 'reset'),
       permission('camera', 'grant'),
       permission('location', 'deny'),
       ...fresh,
@@ -531,7 +530,7 @@ describe('context apps and settings', () => {
       await h.handle.openApp!({ restart: true }, operation());
       await h.handle.reset!(operation());
       await h.handle.openApp!({ app: 'com.other', restart: true, permissions: 'all' }, operation());
-      const all = (app: string): [string, unknown][] => [['settings.update', { setting: 'permission', permission: 'all', state: 'grant', platform, app }]];
+      const all = (app: string, state = 'grant'): [string, unknown][] => [['settings.update', { setting: 'permission', permission: 'all', state, platform, app }]];
       const fresh: [string, unknown][] = [
         ['apps.open', { snapshot: false, platform, app: 'com.example.app', relaunch: true }],
         ['capture.snapshot', { interactiveOnly: true }],
@@ -540,11 +539,53 @@ describe('context apps and settings', () => {
         ...all('com.example.app'),
         ...fresh,
         ['settings.update', { platform, setting: 'clear-app-state', state: 'clear', app: 'com.example.app' }],
+        ...(platform === 'ios' ? all('com.example.app', 'reset') : []),
         ...all('com.other'),
         ['apps.open', { snapshot: false, platform, app: 'com.other', relaunch: true }],
         ['capture.snapshot', { interactiveOnly: true }],
       ]);
     }
+  });
+
+  it('clears storage on an iOS simulator runtime that refuses the permission reset', async () => {
+    const h = harness({ bundleId: 'com.example.app' });
+    await h.start();
+    const handle = await h.open();
+    h.fake.respond('settings.update', (args) => {
+      if ((args as { setting?: string }).setting === 'permission') throw new AppError('UNSUPPORTED_OPERATION', 'cannot reset all permission on this runtime');
+      return {};
+    });
+    await handle.reset!(operation());
+    expect(h.fake.lastArgs('settings.update')).toMatchObject({ permission: 'all', state: 'reset' });
+  });
+
+  it('clears storage on a hosted iOS simulator whose provider refuses the permission reset', async () => {
+    const h = harness({ bundleId: 'com.example.app' });
+    await h.start();
+    const handle = await h.open();
+    h.fake.respond('settings.update', (args) => {
+      if ((args as { setting?: string }).setting === 'permission') {
+        throw new AppError('COMMAND_FAILED', 'Revyl rejected the set_permissions action', { reason: 'provider-refused' });
+      }
+      return {};
+    });
+    await handle.reset!(operation());
+    expect(h.fake.lastArgs('settings.update')).toMatchObject({ permission: 'all', state: 'reset' });
+  });
+
+  it('launches fresh after a storage clear whose iOS permission reset failed', async () => {
+    const h = harness({ bundleId: 'com.example.app' });
+    h.fake.respond('apps.open', () => ({ session: 's', appName: 'Example', appBundleId: 'com.example.app', identifiers: {} }));
+    await h.start();
+    const handle = await h.open();
+    await handle.openApp!(undefined, operation());
+    h.fake.respond('settings.update', (args) => {
+      if ((args as { setting?: string }).setting === 'permission') throw new Error('simctl privacy failed');
+      return {};
+    });
+    await expect(handle.reset!(operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    await handle.openApp!(undefined, operation());
+    expect(h.fake.lastArgs('apps.open')).toMatchObject({ app: 'com.example.app', relaunch: true });
   });
 
   it('leaves the first Android launch after a storage clear to the test, with its own extras', async () => {
@@ -869,7 +910,7 @@ describe('context apps and settings', () => {
     const restart = await h.handle.openApp!({ restart: true }, operation()).then(() => undefined, (error: unknown) => error as Error);
     expect(restart).toEqual(notInstalled('open'));
     expect(restart?.message).toContain('app.install(path)');
-    expect(restart?.message).toContain("set the target's app.appPath and call app.install()");
+    expect(restart?.message).toContain("set the engine's app.appPath and call app.install()");
     expect(restart?.message).not.toContain(hint);
     await expect(h.handle.openApp!({ app: 'Settings', restart: true }, operation())).rejects.toEqual(notInstalled('open'));
     await expect(navigatorFor(h)('https://example.com/verify', { app: 'Other' })).rejects.toMatchObject({ code: 'TEST_SETUP_FAILED', message: expect.stringContaining('Other is not installed') });
@@ -896,8 +937,6 @@ describe('context apps and settings', () => {
     expect(labelOf('app.uninstall', 'com.apple.Preferences')).toBe('com.apple.Preferences');
     expect(navigationLabel('myapp://orders/42?ref=mail')).toBe('myapp://orders/42');
     expect(navigationLabel('https://user:pw@app.example.com/magic?token=s3cret#frag')).toBe('https://app.example.com/magic');
-    expect(navigationLabel('/verify?token=s3cret#frag', 'myapp://')).toBe('myapp://verify');
-    expect(navigationLabel('/example-credential@orders/42', 'myapp://')).toBe('myapp://orders/42');
     expect(labelOf('context.setClipboard', '482913')).toBe('6 chars');
   });
 

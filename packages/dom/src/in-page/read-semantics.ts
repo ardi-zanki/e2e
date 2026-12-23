@@ -1,9 +1,5 @@
 import type { AllCandidateFilter, FrameInset, RawNodeData, RawObservation, RawObservedNode, SemanticMode, SemanticResult, TextFilterPattern } from '../read-node.ts';
 
-interface AriaRead {
-  ariaRead?: { role: string | null; name: string | null; rawName?: string | null; level: number | null };
-}
-
 /**
  * Serialized into the page by the engine. Must stay self-contained: no outer
  * captures beyond its two arguments.
@@ -71,7 +67,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const rawInnerText = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')?.get;
   const rawGetCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getCTM : undefined;
   const rawGetBBox = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getBBox : undefined;
+  const rawComputedStyleMap = typeof Element.prototype.computedStyleMap === 'function' ? Element.prototype.computedStyleMap : undefined;
   const rawCheckVisibility = typeof Element.prototype.checkVisibility === 'function' ? Element.prototype.checkVisibility : undefined;
+  const valueGetter = (prototype: object): ((this: Element) => string) | undefined => Object.getOwnPropertyDescriptor(prototype, 'value')?.get;
+  const rawValues = new Map([
+    ['input', valueGetter(HTMLInputElement.prototype)],
+    ['textarea', valueGetter(HTMLTextAreaElement.prototype)],
+    ['select', valueGetter(HTMLSelectElement.prototype)],
+    ['option', valueGetter(HTMLOptionElement.prototype)],
+  ]);
+  const rawChecked: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.get;
+  const rawSelected: ((this: HTMLOptionElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')?.get;
   const tagOf = (el: Element): string => (rawTagName !== undefined ? rawTagName.call(el) : el.tagName);
   const localOf = (el: Element): string => (rawLocalName !== undefined ? rawLocalName.call(el) : el.localName);
   const namespaceOf = (el: Element): string | null => (rawNamespaceURI !== undefined ? rawNamespaceURI.call(el) : el.namespaceURI);
@@ -105,6 +111,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const getAttr = (el: Element, name: string): string | null => rawGetAttribute.call(el, name);
   const rootNodeOf = (node: Node): Node => (typeof rawGetRootNode === 'function' ? rawGetRootNode.call(node) : node.getRootNode());
   const elMatches = (el: Element, selector: string): boolean => rawMatches.call(el, selector);
+  const valueOf = (el: Element & { readonly value: string }): string => {
+    const read = rawValues.get(localOf(el));
+    return read !== undefined ? read.call(el) : el.value;
+  };
+  const checkedOf = (el: HTMLInputElement): boolean => (rawChecked !== undefined ? rawChecked.call(el) : el.checked);
+  const selectedOf = (el: HTMLOptionElement): boolean => (rawSelected !== undefined ? rawSelected.call(el) : el.selected);
   const SKIP_TAGS = [
     'script',
     'style',
@@ -145,6 +157,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     emptyState: boolean;
     widgetValue: boolean;
     contentNames: boolean;
+    accnameInputs: boolean;
+    hiddenNames: boolean;
+    placeholderNames: boolean;
+    prohibitedNames: boolean;
   } =
     options.mode.kind === 'tree'
       ? {
@@ -160,6 +176,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           emptyState: false,
           widgetValue: false,
           contentNames: true,
+          accnameInputs: false,
+          hiddenNames: true,
+          placeholderNames: true,
+          prohibitedNames: true,
         }
       : {
           attributes: null,
@@ -174,6 +194,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           emptyState: true,
           widgetValue: true,
           contentNames: false,
+          accnameInputs: true,
+          hiddenNames: false,
+          placeholderNames: false,
+          prohibitedNames: false,
         };
 
   const memoized = <T,>(compute: (el: Element) => T): ((el: Element) => T) => {
@@ -243,13 +267,15 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     labelledByElementsOf(el) !== null
     || ['aria-label', 'aria-labelledby', 'title'].some((attribute) => (getAttr(el, attribute) ?? '').trim() !== '');
 
+  const hasLandmarkName = (el: Element): boolean =>
+    hasAttribute.call(el, 'aria-label') || hasAttribute.call(el, 'aria-labelledby') || hasOwnName(el);
+
   const SECTIONING_TAGS = ['article', 'aside', 'main', 'nav', 'section'];
   const SECTIONING_ROLES = ['article', 'complementary', 'main', 'navigation', 'region'];
 
   const isSectioning = (el: Element): boolean => {
-    if (SECTIONING_TAGS.indexOf(tagOf(el).toLowerCase()) !== -1) return true;
     const role = explicitRole(el);
-    return role !== null && SECTIONING_ROLES.indexOf(role) !== -1;
+    return role !== null ? SECTIONING_ROLES.indexOf(role) !== -1 : SECTIONING_TAGS.indexOf(tagOf(el).toLowerCase()) !== -1;
   };
 
   const isPageLevel = (el: Element): boolean => {
@@ -418,9 +444,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       case 'footer':
         return isPageLevel(el) ? 'contentinfo' : null;
       case 'section':
-        return hasOwnName(el) ? 'region' : null;
+        return hasLandmarkName(el) ? 'region' : null;
       case 'form':
-        return hasOwnName(el) ? 'form' : null;
+        return hasLandmarkName(el) ? 'form' : null;
       case 'article':
         return 'article';
       case 'figure':
@@ -623,6 +649,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         return data.replace(/(^|[^\p{L}\p{N}'])(\p{L})/gu, (_all, gap: string, letter: string, at: number) =>
           gap + (at === 0 && gap === '' && inWord ? letter : upper(letter)));
       }
+      const dutch = lang !== undefined && /^nl(?:[-_]|$)/i.test(lang);
       const previous = /\p{L}$/u.test(before) ? 'a' : ' ';
       let cased = '';
       let from = 0;
@@ -630,7 +657,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const first = /[\p{L}\p{N}]/u.exec(segment);
         const at = first === null ? -1 : index - previous.length + first.index;
         if (at < 0) continue;
-        const letter = String.fromCodePoint(data.codePointAt(at)!);
+        const letter = dutch && /^[iI][jJ]/.test(data.slice(at, at + 2)) ? data.slice(at, at + 2) : String.fromCodePoint(data.codePointAt(at)!);
         cased += data.slice(from, at) + upper(letter);
         from = at + letter.length;
       }
@@ -643,25 +670,169 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
   };
 
+  const SVG_METADATA_TAGS: ReadonlySet<string> = new Set(['title', 'desc', 'metadata']);
+
+  const TEXT_SECURITY_MASKS = new Map([['disc', '\u2022'], ['circle', '\u25e6'], ['square', '\u25a0']]);
+
+  const securedText = (data: string, style: CSSStyleDeclaration): string => {
+    const mask = TEXT_SECURITY_MASKS.get(style.getPropertyValue('-webkit-text-security'));
+    if (mask === undefined) return data;
+    const Segmenter = typeof Intl === 'object' ? (Intl as Partial<typeof Intl>).Segmenter : undefined;
+    const glyphs = typeof Segmenter === 'function' ? Array.from(new Segmenter(undefined, { granularity: 'grapheme' }).segment(data)) : Array.from(data);
+    return mask.repeat(glyphs.length);
+  };
+
+  const firstLineOf = memoized((el: Element): { readonly transform: string; readonly middle: number } | null => {
+    let block = el;
+    let style = styleOf(el);
+    const own = style?.textTransform;
+    while (style !== undefined && /^(inline|contents)$/.test(style.display)) {
+      const above = flatParentOf(block);
+      if (above === null) return null;
+      block = above;
+      style = styleOf(block);
+      if (style?.textTransform !== own) return null;
+    }
+    if (style === undefined || !/^(block|inline-block|flow-root|table-cell|table-caption)$/.test(style.display)) return null;
+    const transform = ownerDocOf(block).defaultView?.getComputedStyle(block, '::first-line').textTransform;
+    if (transform === undefined || transform === own) return null;
+    const range = ownerDocOf(block).createRange();
+    const flatChildrenOf = (node: Node): readonly Node[] => {
+      const shadow = node.nodeType === 1 ? openShadowOf(node as Element) : null;
+      if (node instanceof HTMLSlotElement && node.assignedNodes().length > 0) return node.assignedNodes();
+      const kids: Node[] = [];
+      for (let child = firstChildOf(shadow ?? node); child !== null; child = nextSiblingOf(child)) kids.push(child);
+      return kids;
+    };
+    const outOfFlow = (child: Element): boolean => {
+      const childStyle = styleOf(child);
+      return childStyle !== undefined && childStyle.display !== 'contents' && /^(absolute|fixed)$/.test(childStyle.position);
+    };
+    const firstGlyph = (node: Node): number | null => {
+      for (const child of flatChildrenOf(node)) {
+        if (child.nodeType === 3) {
+          const at = (child as Text).data.search(/\S/);
+          if (at < 0) continue;
+          range.setStart(child, at);
+          range.setEnd(child, at + 1);
+          const rect = range.getBoundingClientRect();
+          if (rect.height > 0) return rect.top + rect.height / 2;
+        } else if (child.nodeType === 1 && UNPAINTED_TEXT_TAGS.indexOf(localOf(child as Element)) === -1 && !outOfFlow(child as Element)) {
+          const middle = firstGlyph(child);
+          if (middle !== null) return middle;
+        }
+      }
+      return null;
+    };
+    const middle = firstGlyph(block);
+    return middle === null ? null : { transform, middle };
+  });
+
+  const lineCasedText = (node: Text, transform: string, parent: Element, before: string): string => {
+    const data = node.data;
+    const first = firstLineOf(parent);
+    if (first === null) return casedText(data, transform, parent, before);
+    const range = ownerDocOf(parent).createRange();
+    const onFirstLine = (end: number): boolean => {
+      range.setStart(node, 0);
+      range.setEnd(node, end);
+      return Array.from(range.getClientRects()).every((rect) => rect.top < first.middle);
+    };
+    let low = 0;
+    let high = data.length;
+    if (onFirstLine(high)) low = high;
+    while (high - low > 1) {
+      const mid = (low + high) >> 1;
+      if (onFirstLine(mid)) low = mid;
+      else high = mid;
+    }
+    const head = casedText(data.slice(0, low), first.transform, parent, before);
+    return head + casedText(data.slice(low), transform, parent, before + head);
+  };
+
   const foreignTextOf = (node: Element, inRun: boolean, before: string): string => {
     if (isUnrendered(node)) return '';
     if (node instanceof HTMLElement) return isInlineLevel(styleOf(node)!) ? shadowTextOf(node) : `\n${shadowTextOf(node)}\n`;
     const svg = node.namespaceURI === 'http://www.w3.org/2000/svg';
-    const starts = svg && !inRun && localOf(node) === 'text';
-    const run = inRun || starts || !svg;
+    if (svg && SVG_METADATA_TAGS.has(localOf(node))) return '';
     const style = styleOf(node);
     const shown = style?.visibility === 'visible';
+    const starts = svg ? !inRun && localOf(node) === 'text' : shown && !isInlineLevel(style) && style.display !== 'math';
+    const run = inRun || starts || !svg;
     let out = '';
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
       const preceding = out === '' && !starts ? before : out.slice(-2);
       if (child.nodeType === 3 && run && shown) out += casedText((child as Text).data, style.textTransform, node, preceding);
-      else if (child instanceof Element) out += foreignTextOf(child, run, preceding);
+      else if (child instanceof Element && (!svg || localOf(node) !== 'switch' || rawGetClientRects.call(child).length > 0)) out += foreignTextOf(child, run, preceding);
     }
-    return starts ? `\n${out}\n` : out;
+    return starts && shown ? `\n${out}\n` : out;
+  };
+
+  const checksVisible = (el: Element, check?: CheckVisibilityOptions): boolean => {
+    try {
+      return rawCheckVisibility === undefined || rawCheckVisibility.call(el, check);
+    } catch {
+      return true;
+    }
+  };
+
+  const isInSkippedAutoContent = (el: Element): boolean => !checksVisible(el, { contentVisibilityAuto: true }) && checksVisible(el);
+
+  const holdsSkippedAutoContent = memoized((el: Element): boolean => {
+    let drawsChild = false;
+    for (let child = firstElChild(el); child !== null; child = nextElSibling(child)) {
+      if (isInSkippedAutoContent(child) || holdsSkippedAutoContent(child)) return true;
+      drawsChild ||= checksVisible(child, { contentVisibilityAuto: true });
+    }
+    return !drawsChild && styleOf(el)?.getPropertyValue('content-visibility') === 'auto';
+  });
+
+  const isBlockLevel = (style: CSSStyleDeclaration): boolean =>
+    !isInlineLevel(style) && (!style.display.startsWith('table-') || style.display === 'table-caption');
+
+  const nextBoxOf = (node: Element): string | undefined => {
+    for (let next = nextSiblingOf(node); next !== null; next = nextSiblingOf(next)) {
+      if (next.nodeType === 3) {
+        if ((next as Text).data.trim() === '') continue;
+        return undefined;
+      }
+      if (next instanceof Element && !isUnrendered(next)) return styleOf(next)?.display;
+    }
+    return undefined;
+  };
+
+  const TABLE_ROW_GROUP = /^table-(row|header|footer)-group$/;
+
+  const precedesRow = (row: Element): boolean => {
+    if (nextBoxOf(row) === 'table-row') return true;
+    const group = parentElOf(row);
+    return group !== null && TABLE_ROW_GROUP.test(styleOf(group)?.display ?? '') && TABLE_ROW_GROUP.test(nextBoxOf(group) ?? '');
+  };
+
+  const edgeBreakOf = (node: Node, last: boolean): boolean | null => {
+    if (node.nodeType === 3) {
+      const parent = parentElOf(node);
+      return (node as Text).data.trim() === '' || parent === null || styleOf(parent)?.visibility !== 'visible' ? null : false;
+    }
+    if (!(node instanceof Element) || isUnrendered(node) || UNPAINTED_TEXT_TAGS.indexOf(localOf(node)) !== -1) return null;
+    const style = styleOf(node);
+    if (style === undefined || skipsContents(node, style)) return null;
+    if (localOf(node) === 'br') return style.visibility === 'visible' ? false : null;
+    if (isBlockLevel(style) && style.visibility === 'visible') return true;
+    const children = Array.from(childNodesOf(node));
+    if (last) children.reverse();
+    for (const child of children) {
+      const edge = edgeBreakOf(child, last);
+      if (edge !== null) return edge;
+    }
+    return null;
   };
 
   const walkedTextOf = memoized((el: Element): { readonly text: string; readonly shadow: boolean } => {
-    if (!(el instanceof HTMLElement) || !holdsOpenShadow(el) || isUnrendered(el)) return { text: textOf(el), shadow: false };
+    if (!(el instanceof HTMLElement) || isUnrendered(el)) return { text: textOf(el), shadow: false };
+    const skipped = isInSkippedAutoContent(el) || holdsSkippedAutoContent(el);
+    if (!skipped && !holdsOpenShadow(el)) return { text: textOf(el), shadow: false };
+    layOutSkippedContent();
     let text = '';
     let shadow = false;
     let drawn = false;
@@ -677,13 +848,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         if (style?.visibility !== 'visible' || skipsContents(slot, style)) return;
         if (localOf(slot) === 'details' && isHtml(slot) && foldsBody(slot)) return;
         const data = (node as Text).data;
-        add(casedText(data, style.textTransform, slot, text), data.trim() !== '' || drawsBox(node as Text));
+        const draws = data.trim() !== '' || drawsBox(node as Text);
+        const cased = lineCasedText(node as Text, style.textTransform, slot, text);
+        add(draws ? securedText(cased, style) : cased, draws);
         return;
       }
-      if (!(node instanceof Element) || isUnrendered(node)) return;
+      if (!(node instanceof Element) || isUnrendered(node) || (localOf(node) === 'noscript' && clientRectsOf(node).length === 0)) return;
       if (!(node instanceof HTMLElement)) {
-        const foreign = foreignTextOf(node, false, text.slice(-2));
-        add(foreign, foreign.trim() !== '');
+        const style = styleOf(node);
+        const block = localOf(node) === 'svg' && style?.visibility === 'visible' && !isInlineLevel(style);
+        const foreign = foreignTextOf(node, false, block ? '' : text.slice(-2));
+        add(block ? `\n${foreign}\n` : foreign, foreign.trim() !== '');
         return;
       }
       if (node instanceof HTMLSlotElement && node.assignedNodes().length > 0) return;
@@ -694,17 +869,19 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       }
       const inner = walkedTextOf(node);
       shadow ||= inner.shadow;
-      const block = !isInlineLevel(style);
-      if (block) text += '\n';
+      const block = isBlockLevel(style) && style.visibility === 'visible' && !skipsContents(node, style);
+      if (block || (!inner.shadow && edgeBreakOf(node, false))) text += '\n';
       add(inner.text);
-      if (block) text += '\n';
+      if (style.display === 'table-cell' && nextBoxOf(node) === 'table-cell') text += '\t';
+      if (style.display === 'table-row' && precedesRow(node)) text += '\n';
+      if (block || (!inner.shadow && edgeBreakOf(node, true))) text += '\n';
     };
     childNodesOf(el).forEach(read);
     drawn = false;
     const root = openShadowOf(el);
     if (root !== null) childNodesOf(root).forEach(read);
     shadow ||= drawn;
-    return shadow ? { text, shadow } : { text: textOf(el), shadow };
+    return shadow || skipped ? { text, shadow } : { text: textOf(el), shadow };
   });
 
   const shadowTextOf = (el: Element): string => walkedTextOf(el).text;
@@ -731,7 +908,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const unlaidTrees = new Set<Node>();
   const laidOutTrees = new Set<Node>();
   const noteSkippedContent = (el: Element, style: CSSStyleDeclaration): void => {
-    if (options.mode.kind === 'node' || options.mode.kind === 'hidden') return;
+    if (options.mode.kind === 'hidden') return;
     if (style.display === 'none' || style.display === 'contents') return;
     const tree = rootNodeOf(el);
     if (laidOutTrees.has(tree) || unlaidTrees.has(tree)) return;
@@ -843,10 +1020,38 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const line = el as SVGLineElement;
       points = [[line.x1.animVal.value, line.y1.animVal.value], [line.x2.animVal.value, line.y2.animVal.value]];
     } else if (tag === 'polyline' || tag === 'polygon') {
-      const list = (el as SVGPolylineElement).points;
+      const list = (el as SVGPolylineElement).animatedPoints;
       points = Array.from({ length: list.numberOfItems }, (_, k): Point => [list.getItem(k).x, list.getItem(k).y]);
     }
     return points === null || points.length === 0 ? mappedBox(matrix, box, 0) : boxAround(points.map((point) => mappedPoint(matrix, point)));
+  };
+
+  const typedLengthOf = (value: CSSNumericValue, percent: number): number => {
+    const of = (part: CSSNumericValue): number => typedLengthOf(part, percent);
+    if (value instanceof CSSUnitValue) {
+      if (value.unit === 'percent') return (value.value / 100) * percent;
+      return value.unit === 'px' || value.unit === 'number' ? value.value : Number.NaN;
+    }
+    if (value instanceof CSSMathSum) return Array.from(value.values, of).reduce((sum, part) => sum + part, 0);
+    if (value instanceof CSSMathProduct) return Array.from(value.values, of).reduce((product, part) => product * part, 1);
+    if (value instanceof CSSMathNegate) return -of(value.value);
+    if (value instanceof CSSMathInvert) return 1 / of(value.value);
+    if (value instanceof CSSMathMin) return Math.min(...Array.from(value.values, of));
+    if (value instanceof CSSMathMax) return Math.max(...Array.from(value.values, of));
+    if (value instanceof CSSMathClamp) return Math.max(of(value.lower), Math.min(of(value.value), of(value.upper)));
+    return Number.NaN;
+  };
+
+  const viewportSizeOf = (svg: SVGSVGElement | null | undefined): [number, number] => {
+    if (svg === null || svg === undefined) return [0, 0];
+    const style = svg.ownerSVGElement === null ? styleOf(svg) : undefined;
+    if (style === undefined) return [svg.width.baseVal.value, svg.height.baseVal.value];
+    const px = (value: string): number => Number.parseFloat(value) || 0;
+    if (style.boxSizing !== 'border-box') return [px(style.width), px(style.height)];
+    return [
+      px(style.width) - px(style.paddingLeft) - px(style.paddingRight) - px(style.borderLeftWidth) - px(style.borderRightWidth),
+      px(style.height) - px(style.paddingTop) - px(style.paddingBottom) - px(style.borderTopWidth) - px(style.borderBottomWidth),
+    ];
   };
 
   const strokeRectOf = (el: Element, style: CSSStyleDeclaration | undefined): Box | undefined => {
@@ -861,20 +1066,26 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (!shape.startsWith('M')) return undefined;
       joins = !/^Mnn(?:L?nn|[HV]n)$/.test(shape);
     } else if (tag === 'polyline' || tag === 'polygon') {
-      const points = (el as SVGPolylineElement).points.numberOfItems;
+      const points = (el as SVGPolylineElement).animatedPoints.numberOfItems;
       if (points === 0) return undefined;
       joins = tag === 'polygon' || points !== 2;
     } else if (tag !== 'line' && (box.width <= 0 || box.height <= 0)) {
       return undefined;
     }
-    let width = Number.parseFloat(style.strokeWidth);
-    if (style.strokeWidth.endsWith('%')) {
+    const viewportDiagonal = (): number => {
       const viewport = el.ownerSVGElement;
       const viewBox = viewport?.viewBox.baseVal;
       const [w, h] = viewBox !== undefined && viewBox !== null && viewBox.width > 0 && viewBox.height > 0
         ? [viewBox.width, viewBox.height]
-        : [viewport?.width.baseVal.value ?? 0, viewport?.height.baseVal.value ?? 0];
-      width = (width / 100) * Math.sqrt((w * w + h * h) / 2);
+        : viewportSizeOf(viewport);
+      return Math.sqrt((w * w + h * h) / 2);
+    };
+    let width = Number.parseFloat(style.strokeWidth);
+    if (style.strokeWidth.endsWith('%')) {
+      width = (width / 100) * viewportDiagonal();
+    } else if (Number.isNaN(width) && rawComputedStyleMap !== undefined) {
+      const value = rawComputedStyleMap.call(el).get('stroke-width');
+      width = value instanceof CSSNumericValue ? typedLengthOf(value, viewportDiagonal()) : Number.NaN;
     }
     if (!(width > 0)) return undefined;
     let factor = 1;
@@ -936,11 +1147,24 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const contentTextOf = (el: Element, value: string, pseudo: boolean): string | null => {
     const tokens: string[] = [];
-    const token = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[-\w]+\((?:[^()"']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*\)|\/|[-\w]+)/gy;
+    const token = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[-\w]+\(|\/|[-\w]+)/gy;
+    const inner = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[()]/g;
     let match: RegExpExecArray | null;
     let end = 0;
     while ((match = token.exec(value)) !== null) {
-      tokens.push(match[1]!);
+      const start = token.lastIndex - match[1]!.length;
+      if (match[1]!.endsWith('(')) {
+        inner.lastIndex = token.lastIndex;
+        let depth = 1;
+        let part: RegExpExecArray | null;
+        while (depth > 0 && (part = inner.exec(value)) !== null) {
+          if (part[0] === '(') depth++;
+          else if (part[0] === ')') depth--;
+        }
+        if (depth > 0) break;
+        token.lastIndex = inner.lastIndex;
+      }
+      tokens.push(value.slice(start, token.lastIndex));
       end = token.lastIndex;
     }
     if (value.slice(end).trim() !== '' || (!pseudo && tokens.indexOf('/') === -1)) return null;
@@ -981,7 +1205,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     (style !== undefined && (style.display === 'none' || (style.visibility !== 'visible' && !(localOf(el) === 'option' && elClosest(el, 'select') !== null))));
 
   const altOf = (el: Element): string | null => {
-    const named = el instanceof HTMLImageElement || (el instanceof HTMLInputElement && el.type === 'image');
+    const named = el instanceof HTMLImageElement || el instanceof HTMLAreaElement || (el instanceof HTMLInputElement && el.type === 'image');
     const alt = named ? getAttr(el, 'alt') : null;
     return alt !== null && alt.trim() !== '' ? alt.trim() : null;
   };
@@ -994,7 +1218,16 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const svgTitleOf = (el: Element): string | null => {
     if (!(el instanceof SVGElement)) return null;
     const title = Array.from(el.children).find((child) => child instanceof SVGTitleElement);
-    const text = (title ? textContentOf(title) : '').replace(/\s+/g, ' ').trim();
+    const name = title === undefined
+      ? ''
+      : contentNameOf(title, styleOf(title), {
+        inReference: true,
+        hiddenAllowed: isReferenceHidden(title),
+        visited: new Set(),
+        accessible: true,
+        fromContent: false,
+      });
+    const text = name.replace(/\s+/g, ' ').trim();
     return text === '' ? null : text;
   };
 
@@ -1046,6 +1279,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const RANGE_ROLES = ['progressbar', 'scrollbar', 'slider', 'spinbutton', 'meter'];
   const VALUE_WIDGET_ROLES = ['textbox', 'searchbox', 'combobox', ...RANGE_ROLES];
 
+  const isValueWidget = (el: Element): boolean => VALUE_WIDGET_ROLES.indexOf(implicitRole(el) ?? '') !== -1;
+
   const rangeValueOf = (el: Element): string | null => {
     const filled = (name: string): string | null => {
       const text = getAttr(el, name);
@@ -1069,12 +1304,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   };
 
   const embeddedControlNameOf = (el: Element, walk: NameWalk): string | null => {
-    const role = implicitRole(el);
+    const role = ariaRoleOf(el);
     if (role === null) return null;
-    if (el.id !== '' && (getAttr(el, 'aria-labelledby') ?? '').trim().split(/\s+/).indexOf(el.id) !== -1) return null;
+    if ((labelledByTargetsOf(el) ?? []).indexOf(el) !== -1) return null;
     if (elMatches(el, options.secureFieldSelector)) return '';
     if (role === 'textbox' || role === 'searchbox') {
-      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : textContentOf(el);
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? valueOf(el) : textContentOf(el);
     }
     if (role === 'combobox' || role === 'listbox') {
       let selected: Element[];
@@ -1087,8 +1322,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           ? []
           : ariaOwnedOf(listbox).filter((owned) => ariaBoolean(owned, 'aria-selected') === true && implicitRole(owned) === 'option');
       }
-      if (selected.length === 0 && el instanceof HTMLInputElement) return el.value;
-      return selected.map((option) => contentNameOf(option, styleOf(option), walk)).join(' ');
+      if (selected.length === 0 && el instanceof HTMLInputElement) return valueOf(el);
+      return selected
+        .filter((option) => walk.hiddenAllowed || !isHiddenForAria(option))
+        .map((option) => contentNameOf(option, styleOf(option), walk))
+        .join(' ');
     }
     if (RANGE_ROLES.indexOf(role ?? '') !== -1) {
       if (hasAttribute.call(el, 'aria-valuetext')) return getAttr(el, 'aria-valuetext') ?? '';
@@ -1114,7 +1352,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (walk.visited.has(el)) return '';
     walk.visited.add(el);
     const contentsRoot = style?.display === 'contents' && (getAttr(el, 'aria-hidden') ?? '').toLowerCase() !== 'true';
-    if (!walk.hiddenAllowed && !contentsRoot && isNameHidden(el, style)) return '';
+    if (!walk.hiddenAllowed && (isFoldedAway(el) || (contentsRoot ? shadowRootOf(el) === null && isHiddenForAria(el) : isNameHidden(el, style)))) return '';
     const referenced = referencedNamesOf(el, walk);
     if (referenced !== null) return referenced.join(' ');
     const embedded = walk.accessible ? embeddedControlNameOf(el, walk) : null;
@@ -1132,7 +1370,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const optionLabel = optionLabelOf(el);
     if (optionLabel !== null) return optionLabel;
     if (isButtonInput(el) && !elMatches(el, options.secureFieldSelector)) {
-      if (el.value.trim() !== '') return el.value.trim();
+      if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
       const title = getAttr(el, 'title');
@@ -1140,12 +1378,20 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
     const native = walk.accessible ? nativeControlNameOf(el, walk) : null;
     if (native !== null) return native;
-    const tableCaption = walk.accessible && !presentational && localOf(el) === 'table' ? namingChildOf(el) : undefined;
+    const namedTable = walk.accessible && !presentational && localOf(el) === 'table';
+    const tableCaption = namedTable ? namingChildOf(el) : undefined;
     if (tableCaption !== undefined) {
       const hiddenAllowed = walk.hiddenAllowed || isReferenceHidden(tableCaption);
       return contentNameOf(tableCaption, styleOf(tableCaption), { ...walk, fromContent: false, hiddenAllowed });
     }
+    const tableSummary = namedTable ? getAttr(el, 'summary') : null;
+    if (tableSummary !== null && tableSummary !== '') return tableSummary;
     if (NAME_OPAQUE_TAGS.has(tagOf(el))) return '';
+    const captioned = (walk.inReference || localOf(el) === 'figure') && labelledByTargetsOf(el) === null;
+    const caption = walk.accessible && captioned && !presentational ? namingChildOf(el) : undefined;
+    if (caption !== undefined) {
+      return contentNameOf(caption, styleOf(caption), { ...walk, hiddenAllowed: walk.hiddenAllowed || isReferenceHidden(caption), fromContent: false });
+    }
     if (walk.fromContent && !addsContentToName(el)) return excludedDescendantNameOf(el, walk);
     const content = childrenNameOf(el, walk);
     if (content !== '' || presentational) return content;
@@ -1177,6 +1423,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         .filter((text) => text !== '')
         .join(' ');
     }
+    if (tagOf(el) === 'OUTPUT') return (getAttr(el, 'title') ?? '').trim();
     if (!native) return null;
     if (el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
     const title = (el.getAttribute('title') ?? '').trim();
@@ -1187,7 +1434,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const addsContentToName = (el: Element): boolean => {
     const tag = tagOf(el).toLowerCase();
-    const role = explicitRole(el) === null && tag in PLAYWRIGHT_TAG_ROLES ? PLAYWRIGHT_TAG_ROLES[tag] ?? null : implicitRole(el);
+    const contentRole = isEditingHost(el) ? ariaRoleOf(el) : implicitRole(el);
+    const role = explicitRole(el) === null && tag in PLAYWRIGHT_TAG_ROLES ? PLAYWRIGHT_TAG_ROLES[tag] ?? null : contentRole;
     return role === null || ACCNAME_CONTENT_ROLES.has(role) || CONTENT_DESCENDANT_ROLES.has(role);
   };
 
@@ -1200,8 +1448,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const excludedDescendantNameOf = (el: Element, walk: NameWalk): string => {
     const caption = namingChildOf(el);
-    if (caption !== undefined) return contentNameOf(caption, styleOf(caption), { ...walk, fromContent: false });
-    return getAttr(el, 'title')?.trim() ?? '';
+    if (caption === undefined) return getAttr(el, 'title')?.trim() ?? '';
+    const hiddenAllowed = walk.hiddenAllowed || isReferenceHidden(caption);
+    return contentNameOf(caption, styleOf(caption), { ...walk, fromContent: false, hiddenAllowed });
   };
 
   const childrenNameOf = (el: Element, walk: NameWalk): string => {
@@ -1210,10 +1459,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     let out = walk.accessible ? beforeContentOf(el) : '';
     for (const child of contentChildrenOf(el, walk)) {
       if (child.nodeType === 3) {
-        out += child.nodeValue ?? '';
+        if (walk.hiddenAllowed || !foldsChild(el, child)) out += child.nodeValue ?? '';
         continue;
       }
-      if (!(child instanceof Element) || child instanceof SVGTitleElement || child instanceof SVGDescElement) continue;
+      if (!(child instanceof Element) || (!walk.hiddenAllowed && (child instanceof SVGTitleElement || child instanceof SVGDescElement))) continue;
       const style = styleOf(child);
       const token = contentNameOf(child, style, walk);
       const block = tagOf(child) === 'BR' || (style?.display ?? 'inline') !== 'inline';
@@ -1225,7 +1474,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const lookup = root instanceof Document || root instanceof ShadowRoot ? root : ownerDocOf(el);
       for (const id of owns.trim().split(/\s+/)) {
         const owned = lookup.getElementById(id);
-        if (owned === null || walk.visited.has(owned)) continue;
+        if (owned === null || walk.visited.has(owned) || (!walk.hiddenAllowed && isHiddenForAria(owned))) continue;
         const style = styleOf(owned);
         const token = contentNameOf(owned, style, walk);
         const block = tagOf(owned) === 'BR' || (style?.display ?? 'inline') !== 'inline';
@@ -1336,7 +1585,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         return full;
       }
       if (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'button' || el.type === 'reset')) {
-        full = el.value;
+        full = valueOf(el);
         textCache.set(root, full);
         return full;
       }
@@ -1424,13 +1673,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const lineTextOf = memoized((el: Element): string =>
     ownsLine(el) ? lineRunOf(el).replace(/\s+/g, ' ').trim() : '');
 
-  const ownsLine = (el: Element): boolean => directTextOf(el) !== '' || (offersAction(el) && isReadInLine(el));
+  const ownsLine = (el: Element): boolean => directTextOf(el) !== '' || (isReadInLine(el) && offersAction(el));
+
+  const hasMainOnclick = (globalThis as Record<symbol, ((el: Element) => boolean) | undefined>)[
+    Symbol.for('e2e.hasOnclick')
+  ];
 
   const offersAction = memoized((el: Element): boolean => {
     const tabindex = getAttr(el, 'tabindex');
     if (tabindex !== null && /^\s*[-+]?\d/.test(tabindex)) return true;
     if (tagOf(el).toLowerCase() === 'a' || hasAttribute.call(el, 'onclick')) return true;
-    return el instanceof HTMLElement && el.onclick !== null;
+    return el instanceof HTMLElement && (el.onclick !== null || hasMainOnclick?.(el) === true);
   });
 
   const isReadInLine = memoized((el: Element): boolean => {
@@ -1454,12 +1707,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (referenced !== null) return referenced.join(' ');
     const ariaLabel = getAttr(el, 'aria-label');
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
-    if (accnameOnly && isButtonInput(el)) {
-      if (el.value.trim() !== '') return el.value.trim();
+    const accnameInput = accnameOnly || projection.accnameInputs;
+    if (accnameInput && isButtonInput(el)) {
+      if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
       const btnTitle = getAttr(el, 'title');
-      if (btnTitle !== null && btnTitle.trim() !== '') return btnTitle.trim();
+      return btnTitle !== null && btnTitle.trim() !== '' ? btnTitle.trim() : null;
     }
     const labels = associatedLabels(el);
     const accnameOf = (target: Element): string =>
@@ -1475,16 +1729,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const readsAccname = (target: Element): boolean => accnameOnly || hasOwnName(target);
     if (labels.length > 0) {
       const joined = labels
+        .filter((label) => !labels.some((outer) => outer !== label && outer.contains(label)))
         .map((label) => (readsAccname(label) ? accnameOf(label) : nameTextOf(label, true, el)))
         .filter((text) => text !== '')
         .join(' ')
         .trim();
       if (joined !== '') return joined;
     }
-    if (accnameOnly && el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
+    if (accnameInput && el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
     const alternative = altOf(el) ?? (isPresentational(el) ? null : svgTitleOf(el)) ?? optionLabelOf(el);
     if (alternative !== null) return alternative;
-    const caption = namingChildOf(el);
+    const caption = localOf(el) === 'table' || labelledByTargetsOf(el) === null ? namingChildOf(el) : undefined;
     if (caption !== undefined) {
       const captionText = readsAccname(caption) ? accnameOf(caption) : nameTextOf(caption, true);
       if (captionText !== '') return captionText;
@@ -1493,7 +1748,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (summary !== null && summary !== '') return summary.trim();
     }
     if (isButtonInput(el)) {
-      if (el.value.trim() !== '') return el.value.trim();
+      if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
     }
@@ -1507,11 +1762,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (title !== null && title.trim() !== '') return title.trim();
     if (el instanceof HTMLInputElement && el.type === 'image') return 'Submit';
     if (isPlaceholderNamed(el, role)) {
-      const placeholder = accnameOnly && !isNativeTextControl(el) ? null : getAttr(el, 'placeholder');
+      const strict = accnameOnly || !projection.placeholderNames;
+      const placeholder = strict && !isNativeTextControl(el) ? null : getAttr(el, 'placeholder');
       if (placeholder !== null && placeholder.trim() !== '') return placeholder.trim();
       const ariaPlaceholder = getAttr(el, 'aria-placeholder');
-      if (!accnameOnly && ariaPlaceholder !== null && ariaPlaceholder.trim() !== '') return ariaPlaceholder.trim();
-      if (!accnameOnly && isEditingHost(el)) return editorPlaceholderOf(el);
+      if (!strict && ariaPlaceholder !== null && ariaPlaceholder.trim() !== '') return ariaPlaceholder.trim();
+      if (!strict && isEditingHost(el)) return editorPlaceholderOf(el);
     }
     return null;
   };
@@ -1558,7 +1814,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const start = el.selectionStart;
       const end = el.selectionEnd;
       if (start === null || end === null || start === end) return null;
-      return el.value.slice(Math.min(start, end), Math.max(start, end));
+      return valueOf(el).slice(Math.min(start, end), Math.max(start, end));
     }
     if (!isEditingHost(el)) return null;
     const selection = ownerDocOf(el).getSelection();
@@ -1600,12 +1856,19 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return skip === '' ? !details.hasAttribute('open') : skipsContents(details, style);
   });
 
+  const foldsChild = (parent: Element, child: Node): boolean =>
+    localOf(parent) === 'details' && isHtml(parent) && foldsBody(parent) && firstSummaryOf(parent) !== child;
+
   const isInClosedDetails = memoizedUp((el) => flatParentOf(el), (el: Element): boolean => {
     const parent = flatParentOf(el);
     if (parent === null) return false;
-    if (localOf(parent) === 'details' && isHtml(parent) && foldsBody(parent) && firstSummaryOf(parent) !== el) return true;
-    return isInClosedDetails(parent);
+    return foldsChild(parent, el) || isInClosedDetails(parent);
   });
+
+  const isFoldedAway = (el: Element): boolean => {
+    const parent = flatParentOf(el);
+    return parent !== null && (skipsContents(parent, styleOf(parent)) || foldsChild(parent, el));
+  };
 
   const isSkippedContent = memoizedUp((el) => flatParentOf(el), (el: Element): boolean => {
     const parent = flatParentOf(el);
@@ -1652,12 +1915,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (isOutOfAriaTree(el)) return true;
     if (isSlot || (tag === 'option' && elClosest(el, 'select') !== null)) return false;
     if (style.visibility !== 'visible') return true;
-    return typeof el.checkVisibility === 'function' ? !el.checkVisibility() : isSkippedContent(el) || isInClosedDetails(el);
+    return rawCheckVisibility !== undefined ? !rawCheckVisibility.call(el) : isSkippedContent(el) || isInClosedDetails(el);
   });
 
   const isOutOfAriaTree = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
     const parent = parentElOf(el);
-    if (parent !== null && shadowRootOf(parent) !== null && assignedSlotOf(el) === null) return true;
+    if (parent !== null && shadowRootOf(parent) !== null && slotOf(el) === null) return true;
     const style = styleOf(el);
     if (style === undefined || style.display === 'none' || (getAttr(el, 'aria-hidden') ?? '').toLowerCase() === 'true') return true;
     const above = parentOrHostOf(el);
@@ -1769,7 +2032,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (isSvg && !isOuterSvg) {
       const ctm = rawGetScreenCTM !== undefined && el instanceof SVGGraphicsElement ? rawGetScreenCTM.call(el) : null;
       if (ctm !== null && [ctm.a, ctm.b, ctm.c, ctm.d].every(Number.isFinite)) {
-        const z = cssZoomOf(el);
+        const screenCTMOmitsZoom = globalThis.CSS.supports('-moz-appearance', 'none');
+        const z = screenCTMOmitsZoom ? 1 : cssZoomOf(el);
         return [ctm.a / z, ctm.b / z, ctm.c / z, ctm.d / z];
       }
     }
@@ -2082,7 +2346,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const isDisabled = (el: Element): boolean => {
     if (isNativelyDisabled(el)) return true;
-    if (ariaBoolean(el, 'aria-disabled') === true) return true;
     const role = ariaRoleOf(el);
     return role !== null && ARIA_DISABLED_ROLES.indexOf(role) !== -1 && ariaDisabledInChain(el);
   };
@@ -2105,7 +2368,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const emptyOf = (el: Element, secure: boolean): boolean | null => {
     if (secure) return null;
     if (isHtml(el) && (localOf(el) === 'input' || localOf(el) === 'textarea')) {
-      return (el as HTMLInputElement | HTMLTextAreaElement).value === '';
+      return valueOf(el as HTMLInputElement | HTMLTextAreaElement) === '';
     }
     return textContentOf(el).trim() === '';
   };
@@ -2126,8 +2389,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const projectedText = (el: Element, style: CSSStyleDeclaration | undefined): string => {
     if (projection.lineText) return lineTextOf(el);
     if (style?.visibility === 'visible') return shadowTextOf(el);
-    const shown = style === undefined || !isHtml(el) || isUnrendered(el) ? '' : shadowTextOf(el);
-    return shown.trim() === '' ? paintableTextOf(el) : shown;
+    if (style === undefined || !isHtml(el)) return paintableTextOf(el);
+    const shown = shadowTextOf(el);
+    return shown.trim() === '' && !isUnrendered(el) ? paintableTextOf(el) : shown;
   };
 
   const originOf = (el: Element, style: CSSStyleDeclaration | undefined, rect: { readonly x: number; readonly y: number }): { x: number; y: number } | null => {
@@ -2152,13 +2416,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (control === 'input') {
       const input = el as HTMLInputElement;
       const checkable = input.type === 'checkbox' || input.type === 'radio';
-      if (checkable) checked = input.checked;
-      if (!checkable || projection.checkableValue) value = input.value;
+      if (checkable) checked = checkedOf(input);
+      if (!checkable || projection.checkableValue) value = valueOf(input);
     } else if (control === 'textarea' || control === 'select') {
-      value = (el as HTMLTextAreaElement | HTMLSelectElement).value;
+      value = valueOf(el as HTMLTextAreaElement | HTMLSelectElement);
     } else if (control === 'option') {
-      selectedState = (el as HTMLOptionElement).selected;
-      if (projection.optionValue) value = (el as HTMLOptionElement).value;
+      selectedState = selectedOf(el as HTMLOptionElement);
+      if (projection.optionValue) value = valueOf(el as HTMLOptionElement);
     } else if (isEditingHost(el)) {
       const rendered = textOf(el).replace(/﻿/g, '');
       const text = textContentOf(el).replace(/﻿/g, '');
@@ -2176,30 +2440,30 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const readTargetOf = (el: Element): Element => {
     const editable = (at: Element): boolean => isHtml(at) && at.isContentEditable;
-    const widget = (at: Element): boolean => localOf(at) === 'button' || ['button', 'checkbox', 'switch', 'radio'].indexOf(explicitRole(at) ?? '') !== -1;
+    const climbable = (at: Element): boolean => localOf(at) === 'button' || ['button', 'checkbox', 'radio'].indexOf(explicitRole(at) ?? '') !== -1;
     let target = el;
     if (!elMatches(el, 'input, textarea, select') && !editable(el)) {
       for (let at: Element | null = el; at !== null; at = parentElOf(at)) {
-        if (widget(at)) {
+        if (climbable(at)) {
           target = at;
           break;
         }
       }
     }
-    if (elMatches(target, 'a, input, textarea, button, select, option, optgroup') || explicitRole(target) === 'link' || widget(target) || editable(target)) return target;
-    if (VALUE_WIDGET_ROLES.indexOf(implicitRole(target) ?? '') !== -1) return target;
+    if (elMatches(target, 'a, input, textarea, button, select, option, optgroup') || explicitRole(target) === 'link' || climbable(target) || editable(target)) return target;
+    if (isValueWidget(target)) return target;
     const label = elClosest(target, 'label');
     const control = label === null || !isHtml(label) || labelControlOf === undefined ? null : (labelControlOf.call(label) as Element | null);
     return control ?? target;
   };
 
-  const describe = (el: Element, style = styleOf(el)): RawNodeData => {
+  const describe = (el: Element, style = styleOf(el)): RawNodeData & Pick<RawObservedNode, 'ariaRead'> => {
     const tag = tagOf(el).toLowerCase();
     const autocomplete = (getAttr(el, 'autocomplete') ?? '').toLowerCase();
     const target = projection.followLabel ? readTargetOf(el) : el;
     const own = controlStateOf(el);
     const followed = target === el ? own : controlStateOf(target);
-    const { value } = followed;
+    const value = target !== el && isValueWidget(el) ? own.value : followed.value;
     const checked = followed.checked === null && target !== el && ARIA_CHECKED_ROLES.indexOf(implicitRole(target) ?? '') !== -1 ? false : followed.checked;
 
     const disabled = isDisabled(target);
@@ -2233,7 +2497,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const content = secure ? '' : projectedText(el, style);
     const text = projection.textLimit === null ? content : content.slice(0, projection.textLimit);
 
-    let name = reportedName(el, accessibleName(el));
+    const ariaRole = projection.prohibitedNames ? null : ariaRoleOf(el);
+    const accname = ariaRole !== null && prohibitsName(ariaRole) ? null : accessibleName(el);
+    let name = reportedName(el, accname !== null && !projection.hiddenNames && isHiddenForAria(el) ? '' : accname);
     if (projection.nameLimit !== null && name !== null) name = name.slice(0, projection.nameLimit);
     const labels = labelsOf(el);
     const isDocumentRoot = projection.documentRoot && tag === 'html';
@@ -2245,7 +2511,16 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const level = levelOf(el, tag, role);
     const expanded = tag === 'details' && isHtml(el) && ARIA_EXPANDED_ROLES.indexOf(role ?? '') !== -1 ? getAttr(el, 'open') !== null : ariaBoolean(el, 'aria-expanded');
 
+    let ariaRead: RawObservedNode['ariaRead'];
+    if (options.mode.kind === 'all' && target !== el && (role !== null || ariaRoleOf(el) !== null)) {
+      const ownDisabled = isDisabled(el);
+      if (ownDisabled !== disabled || own.checked !== checked) {
+        ariaRead = { role, name, level, states: { disabled: ownDisabled, checked: own.checked ?? false } };
+      }
+    }
+
     return {
+      ...(ariaRead === undefined ? {} : { ariaRead }),
       role,
       name,
       labels,
@@ -2383,10 +2658,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
     const needsRoleName = (el: Element, role: string): boolean => {
       if (prohibitsName(role)) return true;
-      if (isPlaceholderNamed(el, role)) {
-        if (hasAttribute.call(el, 'aria-placeholder') || (!isNativeTextControl(el) && hasAttribute.call(el, 'placeholder'))) return true;
-        if (isEditingHost(el) && editorPlaceholderOf(el) !== null) return true;
-      }
       if (associatedLabels(el).some(needsAccname)) return true;
       const caption = namingChildOf(el);
       if (caption !== undefined && needsAccname(caption)) return true;
@@ -2394,7 +2665,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       return styleOf(el)?.display === 'contents';
     };
 
-    const markRoleRead = (node: RawObservedNode & AriaRead, el: Element, ariaHidden: boolean): void => {
+    const markRoleRead = (node: RawObservedNode, el: Element, ariaHidden: boolean): void => {
       if (ariaHidden || ((isHidden(el) || styleOf(el)?.display === 'contents') && isHiddenForAria(el))) node.ariaHidden = true;
       const ariaRole = ariaRoleOf(el);
       if (isMixed(el, ariaRole ?? node.role)) node.mixed = true;
@@ -2402,6 +2673,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const raw = ariaRole === null ? null : nameAs(el, ariaRole, true);
         const name = reportedName(el, raw);
         node.ariaRead = {
+          ...node.ariaRead,
           role: ariaRole,
           name,
           ...(raw !== name ? { rawName: raw } : {}),
@@ -2414,13 +2686,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const raw = nameAs(el, node.role, true);
         const name = reportedName(el, raw);
         if (name !== node.name || raw !== name) {
-          node.ariaRead = { role: node.role, name, ...(raw !== name ? { rawName: raw } : {}), level: node.level };
+          node.ariaRead = { ...node.ariaRead, role: node.role, name, ...(raw !== name ? { rawName: raw } : {}), level: node.level };
         }
         return;
       }
       const raw = accessibleName(el);
       if (raw !== node.name) {
-        node.ariaRead = { role: node.role, name: node.name, rawName: raw, level: node.level };
+        node.ariaRead = { ...node.ariaRead, role: node.role, name: node.name, rawName: raw, level: node.level };
       }
     };
     if (filter !== undefined) {
@@ -2457,24 +2729,21 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           }
           const walkText = (root: Element): boolean => {
             let anyChild = false;
-            let shadowMatches = false;
             for (let child = firstElChild(root); child !== null; child = nextElSibling(child)) {
               if (walkText(child)) anyChild = true;
             }
             const open = openShadowOf(root);
             if (open !== null) {
-              for (let child = open.firstElementChild; child !== null; child = nextElSibling(child)) {
-                if (walkText(child)) anyChild = true;
-              }
-              shadowMatches = !anyChild && test(domTextOf(open));
+              for (let child = open.firstElementChild; child !== null; child = nextElSibling(child)) walkText(child);
             }
             const closed = closedShadowRoots?.get(root);
             if (closed !== undefined) {
               for (let child = closed.firstElementChild; child !== null; child = nextElSibling(child)) walkText(child);
             }
-            const selfMatches = !skipTextEl(root) && test(domTextOf(root));
-            if (selfMatches && !anyChild && !shadowMatches) textKeep.add(root);
-            return selfMatches || anyChild;
+            const matches = test(domTextOf(root));
+            const shadowMatches = open !== null && test(domTextOf(open));
+            if (matches && !anyChild && !shadowMatches && !skipTextEl(root)) textKeep.add(root);
+            return matches;
           };
           walkText(element);
         }
@@ -2548,7 +2817,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const index = include(el, parent, style);
         const node = nodes[index]!;
         markRoleRead(node, el, ariaHidden);
-        if (tag === 'iframe') markFrame(node, el, style);
+        if (tag === 'iframe' || tag === 'frame') markFrame(node, el, style);
         return index;
       };
       const rootTag = tagOf(element).toLowerCase();
@@ -2653,7 +2922,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         index = include(el, parent, style);
         const node = nodes[index]!;
         markRoleRead(node, el, ariaHidden);
-        if (tag === 'iframe') {
+        if (tag === 'iframe' || tag === 'frame') {
           markFrame(node, el, style);
           return;
         }
@@ -2678,7 +2947,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (implicitRole(el) !== null && !isPresentational(el)) return true;
     const name = accessibleName(el);
     if (name !== null && name !== svgTitleOf(el)) return true;
-    if (offersAction(el) && isReadInLine(el)) return lineTextOf(el) !== '';
+    if (isReadInLine(el) && offersAction(el)) return lineTextOf(el) !== '';
     return directTextOf(el) !== '' && !isReadInLine(el);
   };
 

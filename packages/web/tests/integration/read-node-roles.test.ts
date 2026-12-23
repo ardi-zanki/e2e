@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
 import { captureDocument } from '../../src/observation.ts';
 import { CLOSED_SHADOW_ROOTS_INIT_SCRIPT } from '../../src/closed-shadow.ts';
-import { appAt, call, openHandle, startWorker, testPage, type AnySurface, type AnyWorker, type OpenedHandle } from '../helpers/harness.ts';
+import { call, openHandle, startWorker, testPage, type AnySurface, type AnyWorker, type OpenedHandle } from '../helpers/harness.ts';
 import { Published } from '../helpers/published.ts';
 
 let browser: Browser;
@@ -83,6 +83,8 @@ describe('role mapping', () => {
       <div role="button" aria-disabled="TRUE" tabindex="0" data-testid="disabled">Delete</div>
       <div role="Article"><header data-testid="article-header">Card</header></div>
       <div role="feed region"><header data-testid="feed-header">Updates</header></div>
+      <section role="tabpanel" aria-label="Dashboard"><header data-testid="tabpanel-header">Account home</header></section>
+      <article role="tabpanel" aria-label="Activity"><footer data-testid="tabpanel-footer">Last sign-in</footer></article>
       <header data-testid="page-header">Site</header>
     `);
     const nodes = await rolesByTestId();
@@ -95,6 +97,8 @@ describe('role mapping', () => {
     expect(nodes.get('disabled')?.states).toMatchObject({ disabled: true });
     expect(nodes.get('article-header')?.role).toBeUndefined();
     expect(nodes.get('feed-header')?.role).toBe('banner');
+    expect(nodes.get('tabpanel-header')?.role).toBe('banner');
+    expect(nodes.get('tabpanel-footer')?.role).toBe('contentinfo');
     expect(nodes.get('page-header')?.role).toBe('banner');
     expect(await page.getByRole('button', { name: 'Save' }).count()).toBe(1);
     expect(await page.getByRole('menuitem', { name: 'File' }).count()).toBe(1);
@@ -586,7 +590,8 @@ describe('contenteditable editing hosts', () => {
       <script>
         const source = document.querySelector('iframe').contentDocument;
         source.body.innerHTML = '<article contenteditable aria-label="Draft" data-testid="adopted"><p>Ship the</p><p>handoff.</p></article>';
-        document.body.append(source.body.firstChild);
+        window.adoptedEditor = source.body.firstChild;
+        document.body.append(window.adoptedEditor);
       </script>
     `);
     expect(await page.getByTestId('adopted').evaluate((el) => el instanceof HTMLElement)).toBe(false);
@@ -672,7 +677,7 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
   });
 
   beforeAll(async () => {
-    ({ worker } = await startWorker({}, { app: appAt(undefined) }));
+    ({ worker } = await startWorker({ app: { url: 'http://127.0.0.1/' } }));
     opened = await openHandle(worker);
     handle = opened.handle;
     await handle.navigate({ url: 'about:blank' }, op);
@@ -782,6 +787,18 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
     expect(await roleOf('datalist')).toBe('listbox');
   });
 
+  it('names an image-map area link by its alt text before its title', async () => {
+    const tab = await testPage(handle);
+    await tab.setContent(`
+      <style>area { display: inline-block }</style>
+      <img usemap="#chart" alt="Balances" width="20" height="10" src="${PIXEL}">
+      <map name="chart"><area shape="rect" coords="0,0,10,10" href="#savings" alt="Savings" title="View transactions" data-testid="area"></map>
+    `);
+    const locateIds = async (role: string, name: string) => (await handle.locate(byRole(role, name), op)).map((node) => node.testId);
+    expect(await locateIds('link', 'Savings')).toEqual(['area']);
+    expect(await locateIds('link', 'View transactions')).toEqual([]);
+  });
+
   it('resolves reflected ariaLabelledByElements in role queries and raw role= selectors', async () => {
     const tab = await testPage(handle);
     await tab.setContent(`
@@ -802,7 +819,7 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
 
   it('filters testId candidates by value and positions a selector within another in-page past 50000 elements, and fails broad queries with at most 50000', async () => {
     const tab = await testPage(handle);
-    await tab.setContent('<div id="root"></div>');
+    await tab.setContent('<div id="root"></div><section data-testid="sec"><div class="wrapper"><div class="inner"><button>Go</button></div></div></section>');
     await tab.evaluate(() => {
       const root = document.getElementById('root')!;
       const frag = document.createDocumentFragment();
@@ -820,6 +837,11 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
     const within: LocatorExpression = { kind: 'custom', type: 'selector', value: 'span', scope: { kind: 'custom', type: 'selector', value: '#root' } };
     const last = await handle.locate({ kind: 'index', source: within, index: 'last' }, op);
     expect(last.map((node) => node.testId)).toEqual(['r50000']);
+    const light: LocatorExpression = { kind: 'custom', type: 'selector', value: 'css:light=[data-testid="r1234"]', scope: { kind: 'custom', type: 'selector', value: '#root' } };
+    expect((await handle.locate(light, op)).map((node) => node.testId)).toEqual(['r1234']);
+    const button: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } }, scope: { kind: 'custom', type: 'selector', value: 'div.wrapper > div.inner' } };
+    expect((await handle.locate({ kind: 'filter', source: { kind: 'custom', type: 'selector', value: 'section' }, has: button }, op)).map((node) => node.testId)).toEqual(['sec']);
+    expect(await handle.locate({ kind: 'filter', source: { kind: 'custom', type: 'selector', value: 'section' }, hasNot: button }, op)).toEqual([]);
     await expect(
       handle.locate({ kind: 'query', query: { kind: 'testId', value: { kind: 'regexp', source: '^r', flags: '' } } }, op),
     ).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('at most 50000 candidates') });
@@ -847,6 +869,22 @@ describe('HTML-AAM implicit roles in Chromium role queries', () => {
     expect(found.map((node) => node.testId)).toEqual(['search-form']);
     const rawFound = await handle.locate({ kind: 'custom', type: 'selector', value: 'role=form[name="Search"]' }, op);
     expect(rawFound.map((node) => node.testId)).toEqual(['search-form']);
+  });
+
+  it('keeps unnamed forms out of raw role queries when named controls shadow ariaLabelledByElements', async () => {
+    const tab = await testPage(handle);
+    await tab.setContent(`
+      <form data-testid="shadowed"><input name="ariaLabelledByElements"><input name="ariaLabelledByElements"></form>
+      <form data-testid="control"><input name="normal"><input name="normal"></form>
+      <form data-testid="named" aria-label="Named"><input></form>
+      <span id="billing-label">Billing details</span>
+      <form data-testid="billing" aria-labelledby="billing-label">
+        <input name="ariaLabelledByElements"><input name="ariaLabelledByElements">
+      </form>
+    `);
+    const locateIds = async (value: string) => (await handle.locate({ kind: 'custom', type: 'selector', value }, op)).map((node) => node.testId);
+    expect(await locateIds('role=form')).toEqual(['named', 'billing']);
+    expect(await locateIds('role=form[name="Billing details"]')).toEqual(['billing']);
   });
 
   it('checks mixed state by effective role on role-overridden inputs and indeterminate radios', async () => {
