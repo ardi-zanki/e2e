@@ -372,7 +372,7 @@ describe('retainCollectedHistory', () => {
     expect(group).toMatchObject({ status: 'flaky', attempts: [{ status: 'failed' }, { status: 'passed' }] });
   });
 
-  it('gives a remaining member that passed the recomputed verdict of its group, and leaves the others their own', () => {
+  it("keeps each remaining member's own status while recomputing its group", () => {
     const skippedItself = { skip: { cause: 'explicit', reason: 'not today' } };
     const failedB = { status: 'failed', error: { code: 'ERROR', message: 'failed b' }, artifacts: [] };
     const history = (rows: Row[], attempts: Row[], status = 'failed') => {
@@ -389,7 +389,7 @@ describe('retainCollectedHistory', () => {
           { ...failedB, id: 'retry', members: [member('a', 'passed'), member('c', 'skipped', skippedItself), member('b', 'failed')] },
         ],
       ),
-    ).toMatchObject({ results: ['flaky', 'skipped'], summary: { flaky: 1, passed: 0 } });
+    ).toMatchObject({ results: ['passed', 'skipped'], summary: { passed: 1, skipped: 1 } });
     expect(
       history(
         [{ id: 'a', status: 'passed' }, { id: 'c', status: 'failed' }, { id: 'b', status: 'skipped', ...blocked }],

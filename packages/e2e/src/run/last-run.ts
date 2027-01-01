@@ -217,7 +217,6 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
   const groups = new Set(kept.map((result) => result.serialGroupId));
   const memberKey = (result: ReportResult): string => `${result.serialGroupId}\u0000${result.testId}`;
   const keptMembers = new Set(kept.map(memberKey));
-  const clearedGroups = new Map<string | undefined, ReportSerialGroup['status']>();
   const keepMembers = (group: ReportSerialGroup): ReportSerialGroup[] => {
     const has = (testId: string): boolean =>
       keptMembers.has(`${group.id}\u0000${testId}`) || stillRunnable({ testId, targetId: group.targetId, file: group.file }, collection);
@@ -230,23 +229,16 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
     if (memberTestIds.length === 0) return [];
     const cleared = group.status !== 'skipped' && pruned.some((attempt, index) => attempt.status !== group.attempts[index]?.status);
     const status = cleared ? groupVerdict(attempts) : group.status;
-    if (cleared) clearedGroups.set(group.id, status);
     return [{ ...group, status, memberTestIds, attempts }];
   };
-  const withGroupVerdict = (result: ReportResult): ReportResult => {
-    const status = clearedGroups.get(result.serialGroupId);
-    const passes = (value: ReportResult['status'] | undefined): boolean => value === 'passed' || value === 'flaky';
-    return status !== undefined && passes(status) && passes(result.status) ? { ...result, status } : result;
-  };
   const retainedGroups = serialGroups.filter((group) => groups.has(group.id)).flatMap(keepMembers);
-  const settled = retained.map(withGroupVerdict);
   return {
     ...report,
     run: {
       ...run,
-      results: settled,
+      results: retained,
       serialGroups: retainedGroups,
-      summary: summarizeResults(settled, retainedGroups),
+      summary: summarizeResults(retained, retainedGroups),
       usage: { ...run.usage, discoveredResults: retained.length },
       ...(carried === undefined || retainedCarried === undefined || retainedCarried.length === 0
         ? {}

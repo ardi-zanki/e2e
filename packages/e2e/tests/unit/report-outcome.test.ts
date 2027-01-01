@@ -77,6 +77,19 @@ describe('serial verdict attempt', () => {
     expect(attemptsLine(reportResult({ status: 'flaky' }), result)).toBeUndefined();
   });
 
+  it('takes the passing attempt of a flaky member, not a later cut retry', () => {
+    const failed = serialAttempt(0, 'failed', 1250);
+    failed.members = [{ ...failed.members[0]!, status: 'failed', error: reportError({ message: 'member failed' }) }];
+    const passed = serialAttempt(1, 'passed', 40);
+    const cut = serialAttempt(2, 'failed', 0);
+    cut.cutRetry = true;
+    cut.members = [{ ...cut.members[0]!, status: 'failed', error: reportError({ phase: 'launch', message: 'launch failed' }) }];
+    const result = serialOutcome([failed, passed, cut], 'flaky');
+    expect(result.verdict.status).toBe('passed');
+    expect(result.verdict.durationMs).toBe(40);
+    expect(result.final.durationMs).toBe(0);
+  });
+
   it.each([
     { cause: 'serial-predecessor-failed', reason: '"signs in" failed in this group attempt' },
     { cause: 'explicit', reason: 'first attempt only' },
