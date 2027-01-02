@@ -229,6 +229,7 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
   const groups = new Set(kept.map((result) => result.serialGroupId));
   const memberKey = (result: ReportResult): string => `${result.serialGroupId}\u0000${result.testId}`;
   const keptMembers = new Set(kept.map(memberKey));
+  const clearedGroups = new Set<string>();
   const keepMembers = (group: ReportSerialGroup): ReportSerialGroup[] => {
     const originalMembers = group.memberTestIds ?? [...new Set(group.attempts.flatMap((attempt) => attempt.members?.map((member) => member.testId) ?? []))];
     const has = (testId: string): boolean =>
@@ -241,6 +242,7 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
     const memberTestIds = listed.length > 0 ? listed : [...new Set(attempts.flatMap((attempt) => attempt.members.map((member) => member.testId)))];
     if (memberTestIds.length === 0) return [];
     const cleared = group.status !== 'skipped' && pruned.some((attempt, index) => attempt.status !== group.attempts[index]?.status);
+    if (cleared) clearedGroups.add(group.id);
     const status = cleared ? groupVerdict(attempts) : group.status;
     return [{ ...group, status, memberTestIds, attempts }];
   };
@@ -250,7 +252,7 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
     const byId = new Map(groupRows.map((group) => [group.id, group]));
     return rows.map((result) => {
       const group = result.serialGroupId === undefined ? undefined : byId.get(result.serialGroupId);
-      return group === undefined ? result : ownStatus(result, group);
+      return group === undefined || !clearedGroups.has(group.id) ? result : ownStatus(result, group);
     });
   };
   const retainedResults = retainMemberStatuses(retained, retainedGroups);

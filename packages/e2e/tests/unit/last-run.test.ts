@@ -409,6 +409,8 @@ describe('retainCollectedHistory', () => {
         'flaky',
       ),
     ).toMatchObject({ results: ['passed'], summary: { passed: 1, flaky: 0 } });
+    const settled = { id: 'only', status: 'passed', members: [member('a', 'passed'), member('b', 'passed')], artifacts: [] };
+    expect(history([{ id: 'a', status: 'flaky' }, { id: 'b', status: 'passed' }], [settled], 'passed')).toMatchObject({ results: ['flaky'] });
   });
 
   it('keeps a crash on the attempt while a remaining member never ran because of it', () => {
