@@ -1169,9 +1169,10 @@ describe('ListReporter', () => {
           { status: 'failed' },
         ),
       );
-      reporter.handle(finished(result({ status: 'passed', id: 'm1', title: ['wizard', 'step 1'], serialGroupId: 'g1' })));
+      reporter.handle(finished(result({ status: 'failed', id: 'm2', title: ['wizard', 'step 2'], declarationIndex: 1, serialGroupId: 'g1' })));
 
-      expect(lines).toContain('   ✓ |chromium| tests/case.e2e.ts > wizard > step 1 100ms');
+      expect(lines).toContain('   × |chromium| tests/case.e2e.ts > wizard > step 2 100ms');
+      expect(lines).toContain('     → check failed');
       expect(lines).not.toContain('     → device lost on retry');
     });
 

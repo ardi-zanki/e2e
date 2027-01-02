@@ -207,6 +207,30 @@ function groupVerdict(attempts: readonly ReportSerialAttempt[]): ReportSerialGro
   return last === 'passed' && reached.some((attempt) => attempt.status !== 'passed') ? 'flaky' : last;
 }
 
+function ownStatus(result: ReportResult, group: ReportSerialGroup): ReportResult {
+  const own = group.attempts
+    .filter((attempt, index) => !(attempt.cutRetry ?? isCutSerialRetry(attempt.status, index, true)))
+    .flatMap((attempt) => attempt.members?.filter((member) => member.testId === result.testId) ?? []);
+  if (own.length === 0) return result;
+  const last = own.at(-1);
+  const { skip: _skip, ...withoutSkip } = result;
+  if (last === undefined) {
+    return {
+      ...withoutSkip,
+      status: 'skipped',
+      skip: { cause: 'serial-predecessor-failed', reason: 'group attempt did not reach this member' },
+    };
+  }
+  if (last.status === 'skipped') {
+    return { ...withoutSkip, status: 'skipped', ...(last.skip === undefined ? {} : { skip: last.skip }) };
+  }
+  if (last.status === 'passed') {
+    const failedBefore = own.slice(0, -1).some((member) => member.status === 'failed' || member.status === 'timed-out');
+    return { ...withoutSkip, status: failedBefore ? 'flaky' : 'passed' };
+  }
+  return { ...withoutSkip, status: last.status };
+}
+
 export function retainCollectedHistory(report: Report1Document, collection: RerunCollection): Report1Document {
   const { results, serialGroups, carried, ...run } = report.run;
   const retained = results.filter((result) => retainable(result, collection));
@@ -218,13 +242,14 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
   const memberKey = (result: ReportResult): string => `${result.serialGroupId}\u0000${result.testId}`;
   const keptMembers = new Set(kept.map(memberKey));
   const keepMembers = (group: ReportSerialGroup): ReportSerialGroup[] => {
+    const originalMembers = group.memberTestIds ?? [...new Set(group.attempts.flatMap((attempt) => attempt.members?.map((member) => member.testId) ?? []))];
     const has = (testId: string): boolean =>
       keptMembers.has(`${group.id}\u0000${testId}`) || stillRunnable({ testId, targetId: group.targetId, file: group.file }, collection);
-    if (group.memberTestIds.every(has)) return [group];
+    if (originalMembers.every(has)) return [group];
     const pruned = group.attempts.map((attempt) => withoutRetired(attempt, has));
     const attempts = pruned.filter((attempt) => attempt.members.length > 0);
     if (group.status !== 'skipped' && attempts.length === 0) return [];
-    const listed = group.memberTestIds.filter(has);
+    const listed = originalMembers.filter(has);
     const memberTestIds = listed.length > 0 ? listed : [...new Set(attempts.flatMap((attempt) => attempt.members.map((member) => member.testId)))];
     if (memberTestIds.length === 0) return [];
     const cleared = group.status !== 'skipped' && pruned.some((attempt, index) => attempt.status !== group.attempts[index]?.status);
@@ -232,20 +257,30 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
     return [{ ...group, status, memberTestIds, attempts }];
   };
   const retainedGroups = serialGroups.filter((group) => groups.has(group.id)).flatMap(keepMembers);
+  const retainedCarriedGroups = carried?.serialGroups.filter((group) => groups.has(group.id)).flatMap(keepMembers);
+  const retainMemberStatuses = (rows: readonly ReportResult[], groupRows: readonly ReportSerialGroup[]): ReportResult[] => {
+    const byId = new Map(groupRows.map((group) => [group.id, group]));
+    return rows.map((result) => {
+      const group = result.serialGroupId === undefined ? undefined : byId.get(result.serialGroupId);
+      return group === undefined ? result : ownStatus(result, group);
+    });
+  };
+  const retainedResults = retainMemberStatuses(retained, retainedGroups);
+  const retainedCarriedResults = retainMemberStatuses(retainedCarried ?? [], retainedCarriedGroups ?? []);
   return {
     ...report,
     run: {
       ...run,
-      results: retained,
+      results: retainedResults,
       serialGroups: retainedGroups,
-      summary: summarizeResults(retained, retainedGroups),
-      usage: { ...run.usage, discoveredResults: retained.length },
+      summary: summarizeResults(retainedResults, retainedGroups),
+      usage: { ...run.usage, discoveredResults: retainedResults.length },
       ...(carried === undefined || retainedCarried === undefined || retainedCarried.length === 0
         ? {}
         : {
             carried: {
-              results: retainedCarried,
-              serialGroups: carried.serialGroups.filter((group) => groups.has(group.id)).flatMap(keepMembers),
+              results: retainedCarriedResults,
+              serialGroups: retainedCarriedGroups ?? [],
               errors: carried.errors.filter((error) => retainedCarried.some((result) => inHookScope(result, error))),
             },
           }),

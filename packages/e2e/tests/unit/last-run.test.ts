@@ -389,7 +389,7 @@ describe('retainCollectedHistory', () => {
           { ...failedB, id: 'retry', members: [member('a', 'passed'), member('c', 'skipped', skippedItself), member('b', 'failed')] },
         ],
       ),
-    ).toMatchObject({ results: ['passed', 'skipped'], summary: { passed: 1, skipped: 1 } });
+    ).toMatchObject({ results: ['flaky', 'skipped'], summary: { flaky: 1, skipped: 1 } });
     expect(
       history(
         [{ id: 'a', status: 'passed' }, { id: 'c', status: 'failed' }, { id: 'b', status: 'skipped', ...blocked }],
@@ -399,8 +399,16 @@ describe('retainCollectedHistory', () => {
         ],
       ),
     ).toMatchObject({ results: ['passed', 'failed'] });
-    const settled = { id: 'only', status: 'passed', members: [member('a', 'passed'), member('b', 'passed')], artifacts: [] };
-    expect(history([{ id: 'a', status: 'flaky' }, { id: 'b', status: 'passed' }], [settled], 'passed')).toMatchObject({ results: ['flaky'] });
+    expect(
+      history(
+        [{ id: 'a', status: 'flaky' }, { id: 'b', status: 'flaky' }],
+        [
+          { ...failedB, id: 'first', members: [member('a', 'passed'), member('b', 'failed')] },
+          { id: 'retry', status: 'passed', members: [member('a', 'passed'), member('b', 'passed')], artifacts: [] },
+        ],
+        'flaky',
+      ),
+    ).toMatchObject({ results: ['passed'], summary: { passed: 1, flaky: 0 } });
   });
 
   it('keeps a crash on the attempt while a remaining member never ran because of it', () => {

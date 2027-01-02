@@ -58,7 +58,7 @@ describe('serial verdict attempt', () => {
     const result = serialOutcome([original, retry], 'failed');
     expect(result.durationMs).toBe(cutRetry ? 1250 : 0);
     expect(result.verdict.error).toBe(cutRetry ? error : launchError);
-    expect(result.final.error).toBe(launchError);
+    expect(result.final.error).toBe(cutRetry ? undefined : launchError);
     expect(result.attempts).toHaveLength(2);
   });
 
@@ -71,10 +71,24 @@ describe('serial verdict attempt', () => {
     const launch = reportError({ phase: 'launch', message: 'launch failed' });
     retry.members = [{ ...retry.members[0]!, status: 'failed', error: launch }];
     const result = serialOutcome([failed, retry, serialAttempt(2, 'passed', 40)], 'flaky');
-    expect(result.attempts[1]?.error).toBe(launch);
+    expect(result.attempts[1]).toMatchObject({ ran: false, error: undefined, secondaryErrors: [] });
     expect(result.failedAttempts).toBe(1);
     expect(result.lastFailed?.error).toBe(error);
     expect(attemptsLine(reportResult({ status: 'flaky' }), result)).toBeUndefined();
+  });
+
+  it('does not attribute a sibling failure to a passing member', () => {
+    const error = reportError({ message: 'sibling failed' });
+    const failed = serialAttempt(0, 'failed', 1250);
+    failed.error = error;
+    failed.members = [
+      { ...failed.members[0]!, status: 'passed' },
+      { ...failed.members[0]!, id: 'sibling-member', testId: 'sibling', status: 'failed', error },
+    ];
+    const result = serialOutcome([failed, serialAttempt(1, 'passed', 40)]);
+    expect(result.attempts[0]).toMatchObject({ ran: true, status: 'passed', error: undefined });
+    expect(result.failedAttempts).toBe(0);
+    expect(result.lastFailed).toBeUndefined();
   });
 
   it('takes the passing attempt of a flaky member, not a later cut retry', () => {
