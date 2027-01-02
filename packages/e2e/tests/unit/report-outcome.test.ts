@@ -58,7 +58,7 @@ describe('serial verdict attempt', () => {
     const result = serialOutcome([original, retry], 'failed');
     expect(result.durationMs).toBe(cutRetry ? 1250 : 0);
     expect(result.verdict.error).toBe(cutRetry ? error : launchError);
-    expect(result.final.error).toBe(cutRetry ? undefined : launchError);
+    expect(result.final.error).toBe(launchError);
     expect(result.attempts).toHaveLength(2);
   });
 
@@ -71,7 +71,7 @@ describe('serial verdict attempt', () => {
     const launch = reportError({ phase: 'launch', message: 'launch failed' });
     retry.members = [{ ...retry.members[0]!, status: 'failed', error: launch }];
     const result = serialOutcome([failed, retry, serialAttempt(2, 'passed', 40)], 'flaky');
-    expect(result.attempts[1]).toMatchObject({ ran: false, error: undefined, secondaryErrors: [] });
+    expect(result.attempts[1]?.error).toBe(launch);
     expect(result.failedAttempts).toBe(1);
     expect(result.lastFailed?.error).toBe(error);
     expect(attemptsLine(reportResult({ status: 'flaky' }), result)).toBeUndefined();
@@ -102,6 +102,16 @@ describe('serial verdict attempt', () => {
     expect(result.verdict.status).toBe('passed');
     expect(result.verdict.durationMs).toBe(40);
     expect(result.final.durationMs).toBe(0);
+  });
+
+  it('keeps the hook error on a serial member a failed beforeAll skipped', () => {
+    const error = reportError({ code: 'HOOK_FAILED', phase: 'beforeAll', message: 'beforeAll failed: database is down' });
+    const hookFailed = serialAttempt(0, 'failed', 0);
+    hookFailed.error = error;
+    hookFailed.members = [{ ...hookFailed.members[0]!, status: 'skipped', skip: { cause: 'hook-failed', reason: 'beforeAll failed: database is down' } }];
+    const result = serialOutcome([hookFailed], 'skipped');
+    expect(result.verdict.error).toBe(error);
+    expect(result.attempts[0]).toMatchObject({ status: 'skipped', error });
   });
 
   it.each([

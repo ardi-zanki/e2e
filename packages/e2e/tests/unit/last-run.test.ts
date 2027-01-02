@@ -417,6 +417,26 @@ describe('retainCollectedHistory', () => {
     expect(retained(attempt)).toMatchObject({ status: 'failed', attempts: [{ status: 'failed', error: attempt.error }] });
   });
 
+  it('keeps a folded pass after an interrupted rerun while an unrelated test retires', () => {
+    const group = {
+      id: 'group',
+      status: 'passed',
+      memberTestIds: ['a'],
+      attempts: [
+        { id: 'first', status: 'passed', members: [member('a', 'passed')], artifacts: [] },
+        { id: 'rerun', status: 'interrupted', cutRetry: false, members: [member('a', 'interrupted')], artifacts: [] },
+      ],
+    };
+    const results = [
+      { id: 'a', status: 'passed', serialGroupId: 'group' },
+      { id: 'unrelated', status: 'passed' },
+    ];
+    const collection = { testIds: new Set(['a']), uncollectedFiles: new Set<string>(), targetIds: new Set(['web']) };
+    const pruned = retainCollectedHistory(document(results, [], { serialGroups: [group] }), collection).run;
+    expect(pruned.results.map((result) => [result.testId, result.status])).toEqual([['a', 'passed']]);
+    expect(pruned.summary.passed).toBe(1);
+  });
+
   it('takes the verdict of a later run that was interrupted, which is no retry', () => {
     const group = retained(
       { id: 'first', status: 'failed', cutRetry: false, error: { code: 'ERROR', message: 'failed b' }, members: [member('a', 'passed'), member('b', 'failed')], artifacts: [] },

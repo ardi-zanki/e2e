@@ -208,27 +208,15 @@ function groupVerdict(attempts: readonly ReportSerialAttempt[]): ReportSerialGro
 }
 
 function ownStatus(result: ReportResult, group: ReportSerialGroup): ReportResult {
+  if (result.status !== 'passed' && result.status !== 'flaky') return result;
   const own = group.attempts
     .filter((attempt, index) => !(attempt.cutRetry ?? isCutSerialRetry(attempt.status, index, true)))
     .flatMap((attempt) => attempt.members?.filter((member) => member.testId === result.testId) ?? []);
-  if (own.length === 0) return result;
-  const last = own.at(-1);
+  const passed = own.findLastIndex((member) => member.status === 'passed');
+  if (passed === -1) return result;
+  const failedBefore = own.slice(0, passed).some((member) => member.status === 'failed' || member.status === 'timed-out');
   const { skip: _skip, ...withoutSkip } = result;
-  if (last === undefined) {
-    return {
-      ...withoutSkip,
-      status: 'skipped',
-      skip: { cause: 'serial-predecessor-failed', reason: 'group attempt did not reach this member' },
-    };
-  }
-  if (last.status === 'skipped') {
-    return { ...withoutSkip, status: 'skipped', ...(last.skip === undefined ? {} : { skip: last.skip }) };
-  }
-  if (last.status === 'passed') {
-    const failedBefore = own.slice(0, -1).some((member) => member.status === 'failed' || member.status === 'timed-out');
-    return { ...withoutSkip, status: failedBefore ? 'flaky' : 'passed' };
-  }
-  return { ...withoutSkip, status: last.status };
+  return { ...withoutSkip, status: failedBefore ? 'flaky' : 'passed' };
 }
 
 export function retainCollectedHistory(report: Report1Document, collection: RerunCollection): Report1Document {

@@ -91,6 +91,7 @@ function attemptViews(result: ReportResult, groups: ReadonlyMap<string, ReportSe
   const mine = attempts.filter((attempt) => attempt.members.some((candidate) => candidate.testId === result.testId));
   return mine.map((attempt) => {
     const member = attempt.members.find((candidate) => candidate.testId === result.testId);
+    const hideGroupError = member?.status === 'passed' || (member?.status === 'skipped' && member.skip?.cause !== 'hook-failed');
     const ran = member !== undefined && memberRan(member) && (!attempt.cutRetry || attempt.status === 'interrupted');
     return {
       id: member?.id,
@@ -102,12 +103,12 @@ function attemptViews(result: ReportResult, groups: ReadonlyMap<string, ReportSe
       status: member?.status ?? attempt.status,
       durationMs: member?.durationMs ?? 0,
       cut: attempt.cutRetry ?? isCutSerialRetry(attempt.status, attempt.index, true),
-      error: ran ? member?.error : undefined,
+      error: member?.error ?? (hideGroupError ? undefined : attempt.error),
       steps: member?.steps ?? [],
       appLog: member?.appLog ?? [],
       failure: member?.failure,
       artifacts: attempt.artifacts,
-      secondaryErrors: ran ? [...(member?.secondaryErrors ?? []), ...attempt.secondaryErrors] : [],
+      secondaryErrors: [...(member?.secondaryErrors ?? []), ...attempt.secondaryErrors],
       environment: attempt.environment,
       skip: member?.skip,
     };
